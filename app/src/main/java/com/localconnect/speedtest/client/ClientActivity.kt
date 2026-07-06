@@ -15,7 +15,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.localconnect.speedtest.databinding.ActivityClientBinding
 import com.localconnect.speedtest.model.TestRecord
-import com.localconnect.speedtest.util.NetUtils
+import com.localconnect.speedtest.nearby.NearbyTransport
+import com.localconnect.speedtest.transport.TransportMode
+import com.localconnect.speedtest.wifidirect.WifiDirectTransport
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -26,6 +29,7 @@ class ClientActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityClientBinding
     private lateinit var monitor: WifiSignalMonitor
+    private var wifiDirect: WifiDirectTransport? = null
 
     private val records = mutableListOf<TestRecord>()
     private var lastPing: SpeedTestClient.PingStats? = null
@@ -60,16 +64,18 @@ class ClientActivity : AppCompatActivity() {
         binding.buttonDownload.setOnClickListener { launchTest { doThroughput(it, isDownload = true) } }
         binding.buttonUpload.setOnClickListener { launchTest { doThroughput(it, isDownload = false) } }
         binding.buttonFull.setOnClickListener {
-            launchTest { ip ->
-                doPing(ip)
-                doThroughput(ip, isDownload = true)
-                doThroughput(ip, isDownload = false)
+            launchTest { endpoint ->
+                doPing(endpoint)
+                doThroughput(endpoint, isDownload = true)
+                doThroughput(endpoint, isDownload = false)
             }
         }
         binding.buttonExport.setOnClickListener { exportCsv() }
-
-        // 预填网关地址：连接主机热点时网关通常就是主机
-        NetUtils.gatewayIp(this)?.let { binding.editIp.setText(it) }
+        binding.radioGroupTransport.setOnCheckedChangeListener { _, _ ->
+            binding.editIp.setText("")
+            binding.textConnStatus.text = selectedModeLabel() + " selected. Tap discover."
+        }
+        binding.textConnStatus.text = selectedModeLabel() + " selected. Tap discover."
     }
 
     override fun onResume() {
@@ -82,10 +88,19 @@ class ClientActivity : AppCompatActivity() {
         signalHandler.removeCallbacks(signalPoll)
     }
 
-    // ---------- 权限 ----------
+    override fun onDestroy() {
+        wifiDirect?.stop()
+        NearbyTransport.stop()
+        super.onDestroy()
+    }
 
     private fun requestPermissionsIfNeeded() {
         val wanted = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            wanted.add(Manifest.permission.BLUETOOTH_SCAN)
+            wanted.add(Manifest.permission.BLUETOOTH_ADVERTISE)
+            wanted.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             wanted.add(Manifest.permission.NEARBY_WIFI_DEVICES)
         }
@@ -95,13 +110,11 @@ class ClientActivity : AppCompatActivity() {
         if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
     }
 
-    // ---------- 信号显示 ----------
-
     private fun renderSignal(sig: WifiSignalMonitor.Signal?) {
         if (sig == null) {
             binding.textRssi.text = "--"
             binding.textRssi.setTextColor(Color.parseColor("#94A3B8"))
-            binding.textLevel.text = "未连接"
+            binding.textLevel.text = "Not connected"
             binding.textLink.text = "--"
             binding.textFreq.text = "--"
             return
@@ -110,7 +123,7 @@ class ClientActivity : AppCompatActivity() {
         binding.textRssi.setTextColor(rssiColor(sig.rssiDbm))
         val filled = if (sig.maxLevel <= 0) 0
         else ((sig.level.toDouble() / sig.maxLevel) * 4).roundToInt().coerceIn(0, 4) + 1
-        binding.textLevel.text = "▰".repeat(filled) + "▱".repeat(5 - filled)
+        binding.textLevel.text = "#".repeat(filled) + "-".repeat(5 - filled)
         binding.textLink.text = "${sig.linkSpeedMbps} Mbps"
         binding.textFreq.text = when {
             sig.freqMhz in 2400..2500 -> "2.4 GHz"
@@ -122,53 +135,88 @@ class ClientActivity : AppCompatActivity() {
 
     private fun rssiColor(rssi: Int): Int = Color.parseColor(
         when {
-            rssi >= -55 -> "#22C55E" // 极好
-            rssi >= -67 -> "#84CC16" // 良好
-            rssi >= -75 -> "#EAB308" // 一般
-            rssi >= -82 -> "#F97316" // 较差
-            else -> "#EF4444"        // 很差
+            rssi >= -55 -> "#22C55E"
+            rssi >= -67 -> "#84CC16"
+            rssi >= -75 -> "#EAB308"
+            rssi >= -82 -> "#F97316"
+            else -> "#EF4444"
         }
     )
 
-    // ---------- 主机发现 ----------
-
     private fun discover() {
         if (testing) return
-        binding.textConnStatus.text = "正在搜索主机…"
         binding.buttonDiscover.isEnabled = false
-        lifecycleScope.launch {
-            val ip = NetUtils.discoverHost(this@ClientActivity)
-            binding.buttonDiscover.isEnabled = true
-            if (ip != null) {
-                binding.editIp.setText(ip)
-                binding.textConnStatus.text = "已发现主机: $ip"
-            } else {
-                val gw = NetUtils.gatewayIp(this@ClientActivity)
-                if (gw != null) {
-                    binding.editIp.setText(gw)
-                    binding.textConnStatus.text = "未收到主机响应，已填入网关地址 $gw（可直接测试）"
-                } else {
-                    binding.textConnStatus.text = "未发现主机——请确认本机已连接主机的热点"
+        when (selectedMode()) {
+            TransportMode.WIFI_DIRECT -> discoverWifiDirect()
+            TransportMode.GOOGLE_NEARBY -> discoverNearby()
+        }
+    }
+
+    private fun discoverWifiDirect() {
+        binding.textConnStatus.text = "Searching Wi-Fi Direct peers..."
+        wifiDirect?.stop()
+        wifiDirect = WifiDirectTransport(
+            context = this,
+            onLog = { msg -> runOnUiThread { binding.textConnStatus.text = msg } },
+            onGroupOwnerIp = { ip ->
+                runOnUiThread {
+                    binding.editIp.setText(ip)
+                    binding.textConnStatus.text = "Wi-Fi Direct ready. Host IP: $ip"
+                    binding.buttonDiscover.isEnabled = true
                 }
+            },
+        ).also { it.discoverAndConnect() }
+        lifecycleScope.launch {
+            delay(2500)
+            binding.buttonDiscover.isEnabled = true
+        }
+    }
+
+    private fun discoverNearby() {
+        binding.textConnStatus.text = "Searching Google Nearby hosters..."
+        NearbyTransport.discoverAndConnect(
+            context = this,
+            name = localEndpointName(),
+            log = { msg -> runOnUiThread { binding.textConnStatus.text = msg } },
+            onConnected = { host ->
+                runOnUiThread {
+                    binding.editIp.setText("Nearby: $host")
+                    binding.textConnStatus.text = "Nearby connection requested: $host"
+                    binding.buttonDiscover.isEnabled = true
+                }
+            },
+        )
+        lifecycleScope.launch {
+            delay(8000)
+            binding.buttonDiscover.isEnabled = true
+            if (!NearbyTransport.isConnected()) {
+                binding.textConnStatus.text = "No Nearby hoster connected. Check Google Play services support."
             }
         }
     }
 
-    // ---------- 测试 ----------
-
     private fun launchTest(block: suspend (String) -> Unit) {
         if (testing) return
-        val ip = binding.editIp.text.toString().trim()
-        if (ip.isEmpty()) {
-            Toast.makeText(this, "请先填写或自动发现主机 IP", Toast.LENGTH_SHORT).show()
-            return
+        val endpoint = if (selectedMode() == TransportMode.GOOGLE_NEARBY) {
+            if (!NearbyTransport.isConnected()) {
+                Toast.makeText(this, "Discover a Google Nearby hoster first.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            "nearby"
+        } else {
+            val ip = binding.editIp.text.toString().trim()
+            if (ip.isEmpty()) {
+                Toast.makeText(this, "Discover a Wi-Fi Direct host IP first.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            ip
         }
         setTesting(true)
         lifecycleScope.launch {
             try {
-                block(ip)
+                block(endpoint)
             } catch (e: Exception) {
-                binding.textConnStatus.text = "测试失败: ${e.message ?: e.javaClass.simpleName}"
+                binding.textConnStatus.text = "Test failed: ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 setTesting(false)
             }
@@ -183,24 +231,28 @@ class ClientActivity : AppCompatActivity() {
         ).forEach { it.isEnabled = !t }
     }
 
-    private suspend fun doPing(ip: String) {
-        binding.textConnStatus.text = "延迟测试中…"
-        val stats = SpeedTestClient(ip).ping()
+    private suspend fun doPing(endpoint: String) {
+        binding.textConnStatus.text = "Running latency test..."
+        val stats = if (selectedMode() == TransportMode.GOOGLE_NEARBY) {
+            NearbyTransport.ping()
+        } else {
+            SpeedTestClient(endpoint).ping()
+        }
         lastPing = stats
         binding.textPingResult.text =
-            "延迟: 平均 ${fmt1(stats.avgMs)} ms（最小 ${fmt1(stats.minMs)} / " +
-                "最大 ${fmt1(stats.maxMs)} / 抖动 ${fmt1(stats.jitterMs)}）"
-        binding.textConnStatus.text = "延迟测试完成"
+            "Latency: avg ${fmt1(stats.avgMs)} ms (min ${fmt1(stats.minMs)} / " +
+                "max ${fmt1(stats.maxMs)} / jitter ${fmt1(stats.jitterMs)})"
+        binding.textConnStatus.text = "Latency test complete."
     }
 
-    private suspend fun doThroughput(ip: String, isDownload: Boolean) {
+    private suspend fun doThroughput(endpoint: String, isDownload: Boolean) {
         val duration = selectedDuration()
-        val direction = if (isDownload) "下载" else "上传"
+        val direction = if (isDownload) "Download" else "Upload"
         val ticks = mutableListOf<Double>()
         val rssiStart = currentSignal?.rssiDbm
 
         binding.chart.reset(duration * 5)
-        binding.textConnStatus.text = "${direction}测试中… (${duration}s)"
+        binding.textConnStatus.text = "$direction test running... (${duration}s)"
         binding.textStats.text = ""
 
         val onTick = { mbps: Double, _: Long, elapsed: Double ->
@@ -208,20 +260,25 @@ class ClientActivity : AppCompatActivity() {
             runOnUiThread {
                 binding.chart.addSample(mbps.toFloat())
                 binding.textStats.text =
-                    "$direction  ${fmt1(elapsed)} / $duration s   当前 ${fmt1(mbps)} Mbps"
+                    "$direction  ${fmt1(elapsed)} / $duration s   current ${fmt1(mbps)} Mbps"
             }
         }
 
-        val client = SpeedTestClient(ip)
-        val avg = if (isDownload) client.download(duration, onTick)
-        else client.upload(duration, onTick)
+        val avg = if (selectedMode() == TransportMode.GOOGLE_NEARBY) {
+            if (isDownload) NearbyTransport.download(duration, onTick)
+            else NearbyTransport.upload(duration, onTick)
+        } else {
+            val client = SpeedTestClient(endpoint)
+            if (isDownload) client.download(duration, onTick)
+            else client.upload(duration, onTick)
+        }
 
         val p10 = percentile(ticks, 10.0)
         val maxV = ticks.maxOrNull() ?: avg
         val sig = currentSignal
         val record = TestRecord(
             time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()),
-            direction = direction,
+            direction = "${selectedModeLabel()} $direction",
             durationS = duration,
             avgMbps = avg,
             p10Mbps = p10,
@@ -237,8 +294,8 @@ class ClientActivity : AppCompatActivity() {
         renderRecords()
 
         binding.textStats.text =
-            "${direction}完成: 平均 ${fmt1(avg)}  低谷 ${fmt1(p10)}  峰值 ${fmt1(maxV)} Mbps"
-        binding.textConnStatus.text = "${direction}测试完成"
+            "$direction complete: avg ${fmt1(avg)}  p10 ${fmt1(p10)}  max ${fmt1(maxV)} Mbps"
+        binding.textConnStatus.text = "$direction test complete."
         if (isDownload) renderAssessment(avg, p10)
     }
 
@@ -248,18 +305,16 @@ class ClientActivity : AppCompatActivity() {
         else -> 10
     }
 
-    // ---------- 结果展示 ----------
-
     private fun renderAssessment(avg: Double, p10: Double) {
         val items = CapabilityAssessor.assess(avg, p10, lastPing?.avgMs)
         binding.textAssessment.text = items.joinToString("\n") {
-            (if (it.ok) "✅ " else "❌ ") + it.name + "\n      " + it.note
+            (if (it.ok) "OK " else "NO ") + it.name + "\n      " + it.note
         }
     }
 
     private fun renderRecords() {
         binding.textRecords.text =
-            if (records.isEmpty()) "暂无记录"
+            if (records.isEmpty()) "No records yet."
             else records.joinToString("\n") { it.summaryLine() }
         binding.buttonExport.isEnabled = records.isNotEmpty()
     }
@@ -270,13 +325,20 @@ class ClientActivity : AppCompatActivity() {
             records.reversed().joinToString("\n") { it.csvRow() }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "LocalConnect 测速记录")
+            putExtra(Intent.EXTRA_SUBJECT, "LocalConnect V3 speed records")
             putExtra(Intent.EXTRA_TEXT, csv)
         }
-        startActivity(Intent.createChooser(intent, "导出 CSV"))
+        startActivity(Intent.createChooser(intent, "Export CSV"))
     }
 
-    // ---------- 工具 ----------
+    private fun selectedMode(): TransportMode =
+        if (binding.radioGoogleNearby.isChecked) TransportMode.GOOGLE_NEARBY else TransportMode.WIFI_DIRECT
+
+    private fun selectedModeLabel(): String =
+        if (selectedMode() == TransportMode.GOOGLE_NEARBY) "Google Nearby" else "Wi-Fi Direct"
+
+    private fun localEndpointName(): String =
+        "${Build.MODEL ?: "Android"}-${Build.MANUFACTURER ?: "Device"}"
 
     private fun percentile(values: List<Double>, p: Double): Double {
         if (values.isEmpty()) return 0.0

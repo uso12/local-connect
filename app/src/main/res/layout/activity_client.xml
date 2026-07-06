@@ -38,6 +38,26 @@
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
+                <RadioGroup
+                    android:id="@+id/radioGroupTransport"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/radioWifiDirect"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="Wi-Fi Direct" />
+
+                    <RadioButton
+                        android:id="@+id/radioGoogleNearby"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Google Nearby" />
+                </RadioGroup>
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
