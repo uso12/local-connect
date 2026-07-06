@@ -98,10 +98,9 @@ class HostActivity : AppCompatActivity() {
         binding.textIps.text =
             if (ips.isEmpty()) "No IPv4 network interface detected."
             else ips.joinToString("\n") { "- ${it.first}: ${it.second}" }
-        val hotspot = NetUtils.likelyHotspotIp(ips)
         if (selectedMode() == TransportMode.WIFI_DIRECT) {
-            binding.textHotspotIp.text = hotspot?.let { "Current likely host address: $it" }
-                ?: "No host address yet. Start Wi-Fi Direct to create a P2P group."
+            binding.textHotspotIp.text =
+                "Wi-Fi Direct direct mode. No router or shared Wi-Fi is required. Start host to create a P2P group."
         }
     }
 

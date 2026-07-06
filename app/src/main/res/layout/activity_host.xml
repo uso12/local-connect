@@ -33,13 +33,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:checked="true"
-            android:text="Wi-Fi Direct" />
+            android:text="Wi-Fi Direct (no router)" />
 
         <RadioButton
             android:id="@+id/radioGoogleNearby"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Google Nearby" />
+            android:text="Google Nearby (GMS)" />
     </RadioGroup>
 
     <TextView
