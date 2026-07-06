@@ -1,6 +1,5 @@
 package com.localconnect.speedtest.wifidirect
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -13,6 +12,8 @@ import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 
 class WifiDirectTransport(
     private val context: Context,
@@ -24,6 +25,7 @@ class WifiDirectTransport(
     private val channel = manager?.initialize(appContext, appContext.mainLooper) {
         onLog("Wi-Fi Direct channel disconnected.")
     }
+    private val handler = Handler(Looper.getMainLooper())
 
     private var receiverRegistered = false
     private var autoConnect = false
@@ -82,10 +84,8 @@ class WifiDirectTransport(
             return
         }
         register()
-        removeGroup {
-            manager?.createGroup(channel, action("Wi-Fi Direct group created. Waiting for client.") {
-                requestConnectionInfo()
-            })
+        clearStaleP2pState {
+            createGroupWithRetry()
         }
     }
 
@@ -97,16 +97,45 @@ class WifiDirectTransport(
         register()
         autoConnect = true
         connectingTo = null
-        manager?.discoverPeers(channel, action("Wi-Fi Direct discovery started.") {})
+        clearStaleP2pState {
+            discoverWithRetry()
+        }
     }
 
     fun stop() {
         if (!isSupported()) return
         manager?.stopPeerDiscovery(channel, null)
+        manager?.cancelConnect(channel, null)
         manager?.removeGroup(channel, null)
         unregister()
         autoConnect = false
         connectingTo = null
+    }
+
+    private fun createGroupWithRetry(attempt: Int = 0) {
+        manager?.createGroup(channel, action(
+            success = "Wi-Fi Direct group created. Waiting for client.",
+            operation = "create group",
+            onBusy = {
+                retry("create group", attempt) {
+                    clearStaleP2pState { createGroupWithRetry(attempt + 1) }
+                }
+            },
+        ) {
+            requestConnectionInfo()
+        })
+    }
+
+    private fun discoverWithRetry(attempt: Int = 0) {
+        manager?.discoverPeers(channel, action(
+            success = "Wi-Fi Direct discovery started.",
+            operation = "discover peers",
+            onBusy = {
+                retry("discover peers", attempt) {
+                    clearStaleP2pState { discoverWithRetry(attempt + 1) }
+                }
+            },
+        ) {})
     }
 
     @SuppressLint("MissingPermission")
@@ -122,7 +151,7 @@ class WifiDirectTransport(
     }
 
     @SuppressLint("MissingPermission")
-    private fun connect(device: WifiP2pDevice) {
+    private fun connect(device: WifiP2pDevice, attempt: Int = 0) {
         connectingTo = device.deviceAddress
         val config = WifiP2pConfig().apply {
             deviceAddress = device.deviceAddress
@@ -130,7 +159,20 @@ class WifiDirectTransport(
             groupOwnerIntent = 0
         }
         onLog("Connecting to Wi-Fi Direct peer: ${device.deviceName}.")
-        manager?.connect(channel, config, action("Wi-Fi Direct connection requested.") {})
+        manager?.stopPeerDiscovery(channel, null)
+        manager?.connect(channel, config, action(
+            success = "Wi-Fi Direct connection requested.",
+            operation = "connect",
+            onBusy = {
+                retry("connect", attempt) {
+                    connectingTo = null
+                    clearStaleP2pState { connect(device, attempt + 1) }
+                }
+            },
+            onFailureExtra = {
+                connectingTo = null
+            },
+        ) {})
     }
 
     private fun requestConnectionInfo() {
@@ -154,6 +196,20 @@ class WifiDirectTransport(
         })
     }
 
+    private fun clearStaleP2pState(done: () -> Unit) {
+        manager?.stopPeerDiscovery(channel, null)
+        manager?.cancelConnect(channel, null)
+        manager?.removeGroup(channel, object : WifiP2pManager.ActionListener {
+            override fun onSuccess() {
+                handler.postDelayed(done, P2P_SETTLE_MS)
+            }
+
+            override fun onFailure(reason: Int) {
+                handler.postDelayed(done, P2P_SETTLE_MS)
+            }
+        }) ?: handler.postDelayed(done, P2P_SETTLE_MS)
+    }
+
     private fun register() {
         if (receiverRegistered) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -171,7 +227,13 @@ class WifiDirectTransport(
         receiverRegistered = false
     }
 
-    private fun action(success: String, afterSuccess: () -> Unit) =
+    private fun action(
+        success: String,
+        operation: String,
+        onBusy: () -> Unit = {},
+        onFailureExtra: () -> Unit = {},
+        afterSuccess: () -> Unit,
+    ) =
         object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
                 onLog(success)
@@ -179,7 +241,32 @@ class WifiDirectTransport(
             }
 
             override fun onFailure(reason: Int) {
-                onLog("Wi-Fi Direct action failed: $reason")
+                onLog("Wi-Fi Direct $operation failed: ${reasonName(reason)} ($reason)")
+                onFailureExtra()
+                if (reason == WifiP2pManager.BUSY) onBusy()
             }
         }
+
+    private fun retry(operation: String, attempt: Int, block: () -> Unit) {
+        if (attempt >= MAX_BUSY_RETRY) {
+            onLog("Wi-Fi Direct $operation is still busy after retries. Toggle Wi-Fi or wait 10s, then try again.")
+            return
+        }
+        onLog("Wi-Fi Direct is busy; clearing stale state and retrying $operation...")
+        handler.postDelayed(block, RETRY_DELAY_MS)
+    }
+
+    private fun reasonName(reason: Int): String = when (reason) {
+        WifiP2pManager.ERROR -> "ERROR"
+        WifiP2pManager.P2P_UNSUPPORTED -> "P2P_UNSUPPORTED"
+        WifiP2pManager.BUSY -> "BUSY"
+        WifiP2pManager.NO_SERVICE_REQUESTS -> "NO_SERVICE_REQUESTS"
+        else -> "UNKNOWN"
+    }
+
+    companion object {
+        private const val MAX_BUSY_RETRY = 2
+        private const val P2P_SETTLE_MS = 500L
+        private const val RETRY_DELAY_MS = 900L
+    }
 }

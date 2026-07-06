@@ -67,6 +67,7 @@ Expected behavior:
 - Android may still show a system Wi-Fi Direct invitation or confirmation dialog.
 - Some devices remember prior peers/groups and become smoother after the first connection.
 - OEM behavior varies a lot.
+- `WifiP2pManager` failure reason `2` means `BUSY`. Version 3 now clears stale peer discovery, pending connect, and old groups, then retries once before asking the tester to wait/toggle Wi-Fi.
 
 So Wi-Fi Direct is lower friction than manual hotspot, but it is not a guaranteed silent one-tap private connection on every Android device.
 
