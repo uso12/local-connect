@@ -1,0 +1,29 @@
+package com.localconnect.speedtest.moderation
+
+/**
+ * 预留接口：未来接入端侧 AI 内容审查（防骚扰）。
+ *
+ * 规划中的实现路径：
+ *  - 文本：MediaPipe LLM Inference / TensorFlow Lite 文本分类模型
+ *  - 图片/视频抽帧：TFLite 图像分类（NSFW/暴力检测）
+ *  - 音频：先经端侧 ASR 转文本再走文本审查
+ *
+ * 当前测速阶段仅使用 [NoopModerator] 占位，保证上层收发管线
+ * 从一开始就以"消息必须先过审查器"的结构编写，后续替换实现即可。
+ */
+interface ContentModerator {
+
+    enum class Verdict { OK, SUSPICIOUS, BLOCK }
+
+    suspend fun analyzeText(text: String): Verdict
+
+    suspend fun analyzeImage(bytes: ByteArray): Verdict
+
+    suspend fun analyzeAudio(bytes: ByteArray): Verdict
+}
+
+object NoopModerator : ContentModerator {
+    override suspend fun analyzeText(text: String) = ContentModerator.Verdict.OK
+    override suspend fun analyzeImage(bytes: ByteArray) = ContentModerator.Verdict.OK
+    override suspend fun analyzeAudio(bytes: ByteArray) = ContentModerator.Verdict.OK
+}
