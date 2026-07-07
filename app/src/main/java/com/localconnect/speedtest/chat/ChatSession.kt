@@ -33,6 +33,8 @@ class ChatSession(
         fun onVoice(file: File, durationMs: Int)
         fun onVideo(file: File)
         fun onImage(file: File)
+        fun onCallSignal(signal: String)
+        fun onPeerEndpoint(ip: String)
         fun onClosed(reason: String)
     }
 
@@ -105,6 +107,7 @@ class ChatSession(
         try {
             socket = s
             s.tcpNoDelay = true
+            s.inetAddress?.hostAddress?.let { listener.onPeerEndpoint(it) }
             output = DataOutputStream(BufferedOutputStream(s.getOutputStream()))
             connected = true
             listener.onConnected()
@@ -172,6 +175,12 @@ class ChatSession(
                     listener.onImage(file)
                 }
 
+                ChatProtocol.TYPE_CALL_SIGNAL -> {
+                    val bytes = ByteArray(len)
+                    input.readFully(bytes)
+                    listener.onCallSignal(String(bytes, Charsets.UTF_8))
+                }
+
                 else -> throw IOException("未知帧类型 ($type)")
             }
         }
@@ -200,6 +209,10 @@ class ChatSession(
 
     fun sendText(text: String) = enqueue {
         writeFrame(ChatProtocol.TYPE_TEXT, text.toByteArray(Charsets.UTF_8))
+    }
+
+    fun sendCallSignal(signal: String) = enqueue {
+        writeFrame(ChatProtocol.TYPE_CALL_SIGNAL, signal.toByteArray(Charsets.UTF_8))
     }
 
     fun sendVoice(file: File, durationMs: Int) = enqueue {

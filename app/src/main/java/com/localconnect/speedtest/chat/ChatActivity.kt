@@ -6,6 +6,7 @@ import android.app.Dialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
+import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ import android.widget.VideoView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.localconnect.speedtest.databinding.ActivityChatBinding
 import com.localconnect.speedtest.model.ProfileStore
@@ -29,7 +31,10 @@ import com.localconnect.speedtest.model.UserProfile
 import com.localconnect.speedtest.moderation.ContentModerator
 import com.localconnect.speedtest.moderation.KeywordModerator
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,6 +45,9 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
     private lateinit var adapter: MessageAdapter
     private lateinit var myProfile: UserProfile
     private var session: ChatSession? = null
+    private var peerIp: String? = null
+    private var audioCall: RealtimeAudioCall? = null
+    private var inAudioCall = false
 
     private val messages = mutableListOf<ChatMessage>()
     private val moderator: ContentModerator = KeywordModerator
@@ -162,6 +170,13 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         binding.buttonSend.setOnClickListener { sendText() }
         binding.buttonVideo.setOnClickListener { captureVideo() }
         binding.buttonImage.setOnClickListener { pickImage() }
+        binding.buttonAudioCall.setOnClickListener { toggleAudioCall() }
+        binding.buttonVideoCall.setOnClickListener { requestVideoCall() }
+        binding.switchStrictMode.setOnCheckedChangeListener { _, checked ->
+            KeywordModerator.strictMode = checked
+            addMessage(systemMessage(if (checked) "严格模式已开启" else "严格模式已放宽"))
+        }
+        KeywordModerator.strictMode = binding.switchStrictMode.isChecked
         setupVoiceButton()
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -170,11 +185,13 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
 
         val isHost = intent.getStringExtra(EXTRA_MODE) == "host"
         val hostIp = intent.getStringExtra(EXTRA_HOST_IP)
+        peerIp = hostIp
         session = ChatSession(isHost, hostIp, cacheDir, this).also { it.start() }
     }
 
     override fun onDestroy() {
         session?.stop()
+        endAudioCall(sendBye = true)
         runCatching { recorder?.release() }
         runCatching { player?.release() }
         super.onDestroy()
@@ -212,6 +229,72 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         } catch (_: Exception) {
             toast("没有可用的相机应用")
         }
+    }
+
+    private fun toggleAudioCall() {
+        if (inAudioCall || audioCall?.isRunning() == true) {
+            endAudioCall(sendBye = true)
+            return
+        }
+        if (session?.isConnected() != true) {
+            toast("先等聊天连接建立，再发起实时语音")
+            return
+        }
+        if (peerIp.isNullOrBlank()) {
+            toast("还没有拿到对方地址，稍等一秒再试")
+            return
+        }
+        session?.sendCallSignal(ChatProtocol.CALL_INVITE_AUDIO)
+        binding.textChatStatus.text = "已发起实时语音邀请"
+        addMessage(systemMessage("已发起实时语音邀请"))
+    }
+
+    private fun requestVideoCall() {
+        if (session?.isConnected() != true) {
+            toast("先等聊天连接建立，再发起视频通话")
+            return
+        }
+        session?.sendCallSignal(ChatProtocol.CALL_INVITE_VIDEO)
+        addMessage(systemMessage("视频通话入口已发送；当前版本先支持实时语音，视频流在 M3.2 接入"))
+    }
+
+    private fun acceptAudioCall() {
+        val ip = peerIp
+        if (ip.isNullOrBlank()) {
+            toast("还没有拿到对方地址，无法开始通话")
+            session?.sendCallSignal(ChatProtocol.CALL_REJECT)
+            return
+        }
+        if (startAudioCall(ip)) session?.sendCallSignal(ChatProtocol.CALL_ACCEPT_AUDIO)
+        else session?.sendCallSignal(ChatProtocol.CALL_REJECT)
+    }
+
+    private fun startAudioCall(ip: String): Boolean {
+        if (audioCall?.isRunning() == true) return true
+        val call = RealtimeAudioCall(this, ip) { msg ->
+            runOnUiThread {
+                binding.textChatStatus.text = msg
+                binding.buttonAudioCall.text = if (msg.contains("通话中")) "结束语音" else "实时语音"
+            }
+        }
+        val ok = call.start()
+        if (ok) {
+            audioCall = call
+            inAudioCall = true
+            binding.buttonAudioCall.text = "结束语音"
+            addMessage(systemMessage("实时语音已开始"))
+        }
+        return ok
+    }
+
+    private fun endAudioCall(sendBye: Boolean) {
+        val wasRunning = audioCall?.isRunning() == true || inAudioCall
+        if (sendBye && wasRunning) session?.sendCallSignal(ChatProtocol.CALL_BYE)
+        audioCall?.stop()
+        audioCall = null
+        inAudioCall = false
+        binding.buttonAudioCall.text = "实时语音"
+        if (wasRunning) addMessage(systemMessage("实时语音已结束"))
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -417,21 +500,42 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
     }
 
     override fun onVoice(file: File, durationMs: Int) {
-        runOnUiThread {
+        lifecycleScope.launch {
+            val verdict = withContext(Dispatchers.IO) { moderator.analyzeAudio(file.readBytes()) }
+            if (verdict == ContentModerator.Verdict.BLOCK) {
+                addMessage(systemMessage("已拦截一条疑似敏感语音消息"))
+                return@launch
+            }
             addMessage(ChatMessage(
                 ChatMessage.DIR_IN, ChatProtocol.TYPE_VOICE,
-                "🎤 语音消息 ${durationMs / 1000}″ · 点击播放", file, durationMs, now(),
+                (if (verdict == ContentModerator.Verdict.SUSPICIOUS) "⚠️ " else "") +
+                    "🎤 语音消息 ${durationMs / 1000}\" · 点击播放",
+                file,
+                durationMs,
+                now(),
             ))
         }
     }
 
     override fun onVideo(file: File) {
-        runOnUiThread {
+        lifecycleScope.launch {
+            val verdict = withContext(Dispatchers.IO) { analyzeVideoFrames(file) }
             val sizeMb = file.length() / 1024.0 / 1024.0
+            if (verdict == ContentModerator.Verdict.BLOCK) {
+                addMessage(systemMessage("已拦截一条疑似敏感视频消息"))
+                return@launch
+            }
             addMessage(ChatMessage(
                 ChatMessage.DIR_IN, ChatProtocol.TYPE_VIDEO,
-                "📹 视频消息 (${"%.1f".format(Locale.US, sizeMb)} MB) · 点击播放", file, 0, now(),
+                (if (verdict == ContentModerator.Verdict.SUSPICIOUS) "⚠️ " else "") +
+                    "📹 视频消息 (${"%.1f".format(Locale.US, sizeMb)} MB) · 点击播放",
+                file,
+                0,
+                now(),
             ))
+            if (verdict == ContentModerator.Verdict.SUSPICIOUS) {
+                addMessage(systemMessage("视频抽帧命中敏感风险，播放前请确认"))
+            }
         }
     }
 
@@ -440,7 +544,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         // 当前 KeywordModerator.analyzeImage 恒返回 OK（占位）；接入端侧 NSFW
         // 模型后（M4 步骤 2），涉黄/暴力图片会自动打码，无需改这里的管线。
         lifecycleScope.launch {
-            val verdict = moderator.analyzeImage(file.readBytes())
+            val verdict = withContext(Dispatchers.IO) { moderator.analyzeImage(file.readBytes()) }
             val blurred = verdict != ContentModerator.Verdict.OK
             addMessage(ChatMessage(
                 ChatMessage.DIR_IN, ChatProtocol.TYPE_IMAGE, "", file, 0, now(), blurred = blurred,
@@ -449,8 +553,83 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         }
     }
 
+    override fun onCallSignal(signal: String) {
+        runOnUiThread {
+            when (signal) {
+                ChatProtocol.CALL_INVITE_AUDIO -> {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("实时语音邀请")
+                        .setMessage("对方想和你实时语音通话")
+                        .setPositiveButton("接听") { _, _ -> acceptAudioCall() }
+                        .setNegativeButton("拒绝") { _, _ ->
+                            session?.sendCallSignal(ChatProtocol.CALL_REJECT)
+                            addMessage(systemMessage("已拒绝实时语音邀请"))
+                        }
+                        .show()
+                }
+
+                ChatProtocol.CALL_INVITE_VIDEO -> {
+                    session?.sendCallSignal(ChatProtocol.CALL_REJECT)
+                    addMessage(systemMessage("对方发起了视频通话；当前版本先支持实时语音，视频流在 M3.2 接入"))
+                }
+
+                ChatProtocol.CALL_ACCEPT_AUDIO -> {
+                    val ip = peerIp
+                    if (ip.isNullOrBlank()) {
+                        toast("还没有拿到对方地址，无法开始通话")
+                    } else {
+                        startAudioCall(ip)
+                    }
+                }
+
+                ChatProtocol.CALL_REJECT -> {
+                    addMessage(systemMessage("对方暂时没有接听"))
+                    binding.textChatStatus.text = "已连接"
+                }
+
+                ChatProtocol.CALL_BYE -> endAudioCall(sendBye = false)
+            }
+        }
+    }
+
+    override fun onPeerEndpoint(ip: String) {
+        peerIp = ip
+    }
+
+    private suspend fun analyzeVideoFrames(file: File): ContentModerator.Verdict {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            val durationMs = retriever
+                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()
+                ?: 0L
+            val pointsMs = if (durationMs > 0) {
+                listOf(0L, durationMs / 2, (durationMs * 9) / 10)
+            } else {
+                listOf(0L)
+            }
+            var worst = ContentModerator.Verdict.OK
+            for (ms in pointsMs) {
+                val bmp = retriever.getFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST)
+                    ?: continue
+                val baos = ByteArrayOutputStream()
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, baos)
+                val verdict = moderator.analyzeImage(baos.toByteArray())
+                if (verdict == ContentModerator.Verdict.BLOCK) return ContentModerator.Verdict.BLOCK
+                if (verdict == ContentModerator.Verdict.SUSPICIOUS) worst = verdict
+            }
+            worst
+        } catch (_: Exception) {
+            ContentModerator.Verdict.OK
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
     override fun onClosed(reason: String) {
         runOnUiThread {
+            endAudioCall(sendBye = false)
             binding.textChatStatus.text = reason
             addMessage(systemMessage(reason))
         }

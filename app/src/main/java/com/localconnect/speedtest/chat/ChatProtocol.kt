@@ -10,12 +10,20 @@ package com.localconnect.speedtest.chat
  */
 object ChatProtocol {
     const val PORT = 45680
+    const val CALL_MEDIA_PORT = 45682
 
     const val TYPE_PROFILE: Byte = 1
     const val TYPE_TEXT: Byte = 2
     const val TYPE_VOICE: Byte = 3
     const val TYPE_VIDEO: Byte = 4
     const val TYPE_IMAGE: Byte = 5
+    const val TYPE_CALL_SIGNAL: Byte = 6
+
+    const val CALL_INVITE_AUDIO = "CALL_INVITE_AUDIO"
+    const val CALL_INVITE_VIDEO = "CALL_INVITE_VIDEO"
+    const val CALL_ACCEPT_AUDIO = "CALL_ACCEPT_AUDIO"
+    const val CALL_REJECT = "CALL_REJECT"
+    const val CALL_BYE = "CALL_BYE"
 
     // 收发两端均为 64KB 分块流式读写，不占整块内存；
     // 国产相机常忽略低画质/时长参数，录出大文件，上限给足
