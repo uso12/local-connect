@@ -20,5 +20,8 @@ class MainActivity : AppCompatActivity() {
         binding.buttonClient.setOnClickListener {
             startActivity(Intent(this, ClientActivity::class.java))
         }
+        binding.buttonProfile.setOnClickListener {
+            startActivity(Intent(this, ProfileActivity::class.java))
+        }
     }
 }

@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.nio.charset.StandardCharsets
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 object NearbyTransport {
@@ -41,11 +42,13 @@ object NearbyTransport {
     private var onLog: ((String) -> Unit)? = null
     private var onHostSpeed: ((Double) -> Unit)? = null
     private var autoConnectName: String = "Android"
+    private var isHost = false
 
-    private val pings = mutableMapOf<String, CompletableDeferred<Double>>()
-    private val downloads = mutableMapOf<String, TransferCounter>()
-    private val uploads = mutableMapOf<String, TransferCounter>()
-    private val uploadResults = mutableMapOf<String, CompletableDeferred<Long>>()
+    // Nearby callbacks arrive on a binder thread while tests run in coroutines.
+    private val pings = ConcurrentHashMap<String, CompletableDeferred<Double>>()
+    private val downloads = ConcurrentHashMap<String, TransferCounter>()
+    private val uploads = ConcurrentHashMap<String, TransferCounter>()
+    private val uploadResults = ConcurrentHashMap<String, CompletableDeferred<Long>>()
 
     data class Availability(val ok: Boolean, val message: String)
 
@@ -69,12 +72,14 @@ object NearbyTransport {
 
     fun startHost(context: Context, name: String, log: (String) -> Unit, speed: (Double) -> Unit) {
         init(context, log)
+        isHost = true
         onHostSpeed = speed
         val available = availability(context)
         if (!available.ok) {
             log(available.message)
             return
         }
+        log("Tip: Nearby needs Bluetooth ON; on Android 11 and below Location must also be ON.")
         client?.stopAdvertising()
         client?.startAdvertising(
             name,
@@ -95,12 +100,14 @@ object NearbyTransport {
         onConnected: (String) -> Unit,
     ) {
         init(context, log)
+        isHost = false
         autoConnectName = name
         val available = availability(context)
         if (!available.ok) {
             log(available.message)
             return
         }
+        log("Tip: Nearby needs Bluetooth ON; on Android 11 and below Location must also be ON.")
         client?.stopDiscovery()
         client?.startDiscovery(
             SERVICE_ID,
@@ -108,6 +115,10 @@ object NearbyTransport {
                 override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
                     log("Found Nearby hoster: ${info.endpointName}; requesting connection.")
                     client?.requestConnection(autoConnectName, endpointId, lifecycleCallback)
+                        ?.addOnFailureListener { e ->
+                            log("Nearby connection request failed: " +
+                                "${e.message ?: e.javaClass.simpleName}. Tap discover again.")
+                        }
                     onConnected(info.endpointName)
                     client?.stopDiscovery()
                 }
@@ -130,6 +141,10 @@ object NearbyTransport {
         client?.stopAllEndpoints()
         connectedEndpointId = null
         connectedEndpointName = null
+        pings.clear()
+        downloads.clear()
+        uploads.clear()
+        uploadResults.clear()
     }
 
     suspend fun ping(count: Int = Protocol.PING_COUNT): SpeedTestClient.PingStats =
@@ -142,7 +157,11 @@ object NearbyTransport {
                 pings[id] = deferred
                 val started = System.nanoTime()
                 sendText(endpointId, "PING|$id|$started")
-                val ms = withTimeout(8000) { deferred.await() }
+                val ms = try {
+                    withTimeout(8000) { deferred.await() }
+                } finally {
+                    pings.remove(id)
+                }
                 if (index >= 2) rtts.add(ms)
                 delay(80)
             }
@@ -202,7 +221,9 @@ object NearbyTransport {
                 connectedEndpointId = endpointId
                 onLog?.invoke("Nearby connected: ${connectedEndpointName ?: endpointId.take(8)}")
             } else {
-                onLog?.invoke("Nearby connection failed: ${result.status.statusMessage ?: result.status.statusCode}")
+                val hint = if (isHost) "" else " Tap discover again."
+                onLog?.invoke("Nearby connection failed: " +
+                    "${result.status.statusMessage ?: result.status.statusCode}.$hint")
             }
         }
 

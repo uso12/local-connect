@@ -83,6 +83,33 @@
                         style="@style/Widget.Material3.Button.TonalButton" />
                 </LinearLayout>
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/buttonScanNearby"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="🔍 扫描附近的人（BLE）" />
+
+                <LinearLayout
+                    android:id="@+id/listNearby"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/buttonJoinFallback"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="备用说明：V4 已移除固定凭据"
+                    style="@style/Widget.Material3.Button.OutlinedButton" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/buttonChat"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="💬 进入聊天（需先连上主机）" />
+
                 <TextView
                     android:id="@+id/textConnStatus"
                     android:layout_width="match_parent"

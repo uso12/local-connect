@@ -57,12 +57,30 @@
         android:textColor="#94A3B8"
         android:textSize="12sp" />
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/buttonProfile"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:paddingVertical="14dp"
+        android:text="我的主页（约会资料）"
+        android:textSize="16sp"
+        style="@style/Widget.Material3.Button.TonalButton" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="进入聊天前先填好资料，连接后自动交换"
+        android:textColor="#94A3B8"
+        android:textSize="12sp" />
+
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="48dp"
         android:gravity="center"
-        android:text="UDP 45678 发现 · TCP 45679 测速\n所有数据仅在两台设备之间传输，不经过互联网"
+        android:text="UDP 45678 发现 · TCP 45679 测速 · TCP 45680 聊天\n所有数据仅在两台设备之间传输，不经过互联网"
         android:textColor="#94A3B8"
         android:textSize="11sp" />
 

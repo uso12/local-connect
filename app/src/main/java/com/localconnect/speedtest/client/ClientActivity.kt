@@ -10,13 +10,18 @@ import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.localconnect.speedtest.databinding.ActivityClientBinding
 import com.localconnect.speedtest.model.TestRecord
+import com.localconnect.speedtest.ble.BleScanner
+import com.localconnect.speedtest.chat.ChatActivity
+import com.localconnect.speedtest.chat.SignalChannel
 import com.localconnect.speedtest.nearby.NearbyTransport
 import com.localconnect.speedtest.transport.TransportMode
+import com.localconnect.speedtest.wifidirect.GroupJoiner
 import com.localconnect.speedtest.wifidirect.WifiDirectTransport
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -30,6 +35,16 @@ class ClientActivity : AppCompatActivity() {
     private lateinit var binding: ActivityClientBinding
     private lateinit var monitor: WifiSignalMonitor
     private var wifiDirect: WifiDirectTransport? = null
+    private var groupJoiner: GroupJoiner? = null
+    private var bleScanner: BleScanner? = null
+    private val nearbyHosts = mutableMapOf<String, BleScanner.NearbyHost>()
+    private var signalChannel: SignalChannel? = null
+    private var peerProfileJson: String? = null
+    private var resumed = false
+    private var inviteShown = false
+    private var pendingInvite = false
+    private var inviteDialog: AlertDialog? = null
+    private var inviteWaitedForProfile = false
 
     private val records = mutableListOf<TestRecord>()
     private var lastPing: SpeedTestClient.PingStats? = null
@@ -48,7 +63,13 @@ class ClientActivity : AppCompatActivity() {
     }
 
     private val permissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            binding.textConnStatus.text = if (grants.values.any { !it }) {
+                "Some permissions denied - discovery may fail. Grant them in app settings."
+            } else {
+                "Permissions granted. Tap discover."
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +81,9 @@ class ClientActivity : AppCompatActivity() {
         requestPermissionsIfNeeded()
 
         binding.buttonDiscover.setOnClickListener { discover() }
+        binding.buttonScanNearby.setOnClickListener { scanNearby() }
+        binding.buttonJoinFallback.setOnClickListener { joinFallback() }
+        binding.buttonChat.setOnClickListener { enterChat() }
         binding.buttonPing.setOnClickListener { launchTest { doPing(it) } }
         binding.buttonDownload.setOnClickListener { launchTest { doThroughput(it, isDownload = true) } }
         binding.buttonUpload.setOnClickListener { launchTest { doThroughput(it, isDownload = false) } }
@@ -80,21 +104,244 @@ class ClientActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         signalHandler.post(signalPoll)
+        if (pendingInvite) {
+            pendingInvite = false
+            showEnterChatInvite()
+        }
     }
 
     override fun onPause() {
         super.onPause()
+        resumed = false
         signalHandler.removeCallbacks(signalPoll)
     }
 
     override fun onDestroy() {
         wifiDirect?.stop()
+        groupJoiner?.release()
+        bleScanner?.release()
+        signalChannel?.stop()
         NearbyTransport.stop()
         super.onDestroy()
     }
 
+    /** 加入主机成功后：填 IP、启动信令通道（用于进聊天互相通知）。 */
+    private fun onHostReady(ip: String) {
+        binding.editIp.setText(ip)
+        if (ip.isBlank() || ip.startsWith("Nearby")) return
+        signalChannel?.stop()
+        signalChannel = SignalChannel(
+            isHost = false,
+            hostIp = ip,
+            profileProvider = { com.localconnect.speedtest.model.ProfileStore.load(this).toJson() },
+            listener = object : SignalChannel.Listener {
+                override fun onPeerProfile(profileJson: String) {
+                    peerProfileJson = profileJson
+                    val name = com.localconnect.speedtest.model.UserProfile.fromJson(profileJson).name
+                    runOnUiThread {
+                        binding.textConnStatus.text = "已连接主机：$name"
+                        if (pendingInvite || inviteShown) refreshEnterChatInvite()
+                    }
+                }
+
+                override fun onPeerEnteredChat() {
+                    runOnUiThread { showEnterChatInvite() }
+                }
+
+                override fun onLog(msg: String) {
+                    runOnUiThread { binding.textConnStatus.text = msg }
+                }
+            },
+        ).also { it.start() }
+    }
+
+    /** 对方先进聊天 → 弹出对方资料卡并询问是否进入。本页不在前台时排队，回来再弹。 */
+    private fun showEnterChatInvite() {
+        if (!resumed) {
+            pendingInvite = true
+            return
+        }
+        if (peerProfileJson == null && !inviteWaitedForProfile) {
+            inviteWaitedForProfile = true
+            pendingInvite = true
+            binding.root.postDelayed({
+                if (pendingInvite && resumed) {
+                    pendingInvite = false
+                    showEnterChatInvite()
+                }
+            }, 900)
+            return
+        }
+        if (inviteShown) return
+        inviteWaitedForProfile = false
+        inviteShown = true
+        val peer = peerProfileJson?.let { com.localconnect.speedtest.model.UserProfile.fromJson(it) }
+        val view = com.localconnect.speedtest.chat.ProfileCard.build(this, peer, "正在等你")
+        inviteDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("💬 对方已进入聊天")
+            .setView(view)
+            .setPositiveButton("进入聊天") { _, _ -> enterChat() }
+            .setNegativeButton("稍后", null)
+            .setOnDismissListener {
+                inviteShown = false
+                inviteDialog = null
+            }
+            .show()
+    }
+
+    private fun refreshEnterChatInvite() {
+        if (inviteShown) {
+            inviteDialog?.dismiss()
+            inviteShown = false
+        }
+        pendingInvite = false
+        inviteWaitedForProfile = false
+        showEnterChatInvite()
+    }
+
+    // ---------- M2：BLE 附近的人 ----------
+
+    private fun scanNearby() {
+        if (testing) return
+        val missing = missingPermissions()
+        if (missing.isNotEmpty()) {
+            binding.textConnStatus.text = "Waiting for permissions - grant them, then tap again."
+            permissionLauncher.launch(missing.toTypedArray())
+            return
+        }
+        val scanner = bleScanner ?: BleScanner(this) { msg ->
+            runOnUiThread { binding.textConnStatus.text = msg }
+        }.also { bleScanner = it }
+        nearbyHosts.clear()
+        binding.listNearby.removeAllViews()
+        binding.buttonScanNearby.isEnabled = false
+        scanner.scan(
+            durationMs = 8000,
+            onFound = { host -> runOnUiThread { addNearbyHost(host) } },
+            onDone = {
+                runOnUiThread {
+                    binding.buttonScanNearby.isEnabled = true
+                    if (nearbyHosts.isEmpty()) {
+                        binding.textConnStatus.text =
+                            "没有发现附近的人——确认主机已 Start（日志出现 BLE 广播中）且双端蓝牙已开启"
+                    } else {
+                        binding.textConnStatus.text = "发现 ${nearbyHosts.size} 个人，点击加入"
+                    }
+                }
+            },
+        )
+    }
+
+    private fun addNearbyHost(host: BleScanner.NearbyHost) {
+        val key = host.device.address ?: return
+        nearbyHosts[key] = host
+        renderNearbyHosts()
+    }
+
+    private fun renderNearbyHosts() {
+        binding.listNearby.removeAllViews()
+        nearbyHosts.values.sortedByDescending { it.rssi }.forEach { host ->
+            val btn = com.google.android.material.button.MaterialButton(
+                this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle,
+            )
+            btn.text = "${signalGlyph(host.rssi)} ${host.name}   ${host.rssi} dBm"
+            btn.setOnClickListener { connectNearbyHost(host) }
+            binding.listNearby.addView(btn)
+        }
+    }
+
+    private fun signalGlyph(rssi: Int): String = when {
+        rssi >= -55 -> "▰▰▰▰"
+        rssi >= -67 -> "▰▰▰▱"
+        rssi >= -78 -> "▰▰▱▱"
+        else -> "▰▱▱▱"
+    }
+
+    private fun connectNearbyHost(host: BleScanner.NearbyHost) {
+        binding.textConnStatus.text = "正在获取 ${host.name} 的资料…"
+        bleScanner?.stopScan()
+        bleScanner?.fetchHost(host.device) { info ->
+            runOnUiThread {
+                if (info.ssid == null || info.pass == null) {
+                    binding.textConnStatus.text = "获取资料/凭据失败——请重试（对方需保持在主机页）"
+                    return@runOnUiThread
+                }
+                showProfilePreview(host, info)
+            }
+        }
+    }
+
+    /** 加入前弹出对方资料卡；确认后再用已取回的凭据入群。 */
+    private fun showProfilePreview(host: BleScanner.NearbyHost, info: BleScanner.HostInfo) {
+        val profile = info.profileJson
+            ?.let { com.localconnect.speedtest.model.UserProfile.fromJson(it) }
+            ?: com.localconnect.speedtest.model.UserProfile(name = host.name)
+        val view = com.localconnect.speedtest.chat.ProfileCard.build(
+            this,
+            profile,
+            listOfNotNull(
+                "信号 ${host.rssi} dBm",
+                info.pairingCode?.let { "确认码 $it" },
+            ).joinToString(" · "),
+        )
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setView(view)
+            .setPositiveButton("加入并聊天") { _, _ ->
+                joinWithCredentials(info.ssid!!, info.pass!!, info.ip ?: WifiDirectTransport.GROUP_OWNER_IP)
+            }
+            .setNegativeButton("取消") { _, _ ->
+                binding.textConnStatus.text = "已取消，可重新扫描或点选其他人"
+            }
+            .show()
+    }
+
+    private fun joinWithCredentials(ssid: String, pass: String, hostIp: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            binding.textConnStatus.text = "自动加入需要 Android 10+"
+            return
+        }
+        wifiDirect?.stop()
+        wifiDirect = null
+        val joiner = groupJoiner ?: GroupJoiner(this).also { groupJoiner = it }
+        joiner.join(
+            ssid = ssid,
+            passphrase = pass,
+            hostIp = hostIp,
+            onLog = { msg -> runOnUiThread { binding.textConnStatus.text = msg } },
+            onReady = { ip -> runOnUiThread { onHostReady(ip) } },
+        )
+    }
+
+    private fun enterChat() {
+        val ip = binding.editIp.text.toString().trim()
+        if (ip.isEmpty() || ip.startsWith("Nearby")) {
+            Toast.makeText(this, "先连上主机（自动发现或备用加入），IP 框有地址后再进聊天", Toast.LENGTH_SHORT).show()
+            return
+        }
+        signalChannel?.sendEnterChat()
+        inviteShown = false
+        startActivity(
+            Intent(this, ChatActivity::class.java)
+                .putExtra(ChatActivity.EXTRA_MODE, "client")
+                .putExtra(ChatActivity.EXTRA_HOST_IP, ip)
+        )
+    }
+
+    /** P2P 发现/邀请握手失败时的兜底：以普通 WiFi 客户端身份加入主机群组。 */
+    private fun joinFallback() {
+        if (testing) return
+        binding.textConnStatus.text =
+            "V4 已移除固定凭据加入：请点“扫描附近的人”，通过 BLE 加密读取一次性入群凭据。"
+    }
+
     private fun requestPermissionsIfNeeded() {
+        val missing = missingPermissions()
+        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
+    }
+
+    private fun missingPermissions(): List<String> {
         val wanted = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             wanted.add(Manifest.permission.BLUETOOTH_SCAN)
@@ -104,10 +351,9 @@ class ClientActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             wanted.add(Manifest.permission.NEARBY_WIFI_DEVICES)
         }
-        val missing = wanted.filter {
+        return wanted.filter {
             checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
         }
-        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
     }
 
     private fun renderSignal(sig: WifiSignalMonitor.Signal?) {
@@ -145,6 +391,13 @@ class ClientActivity : AppCompatActivity() {
 
     private fun discover() {
         if (testing) return
+        val missing = missingPermissions()
+        if (missing.isNotEmpty()) {
+            binding.textConnStatus.text =
+                "Waiting for permissions - grant them, then tap discover again."
+            permissionLauncher.launch(missing.toTypedArray())
+            return
+        }
         binding.buttonDiscover.isEnabled = false
         when (selectedMode()) {
             TransportMode.WIFI_DIRECT -> discoverWifiDirect()
@@ -160,7 +413,7 @@ class ClientActivity : AppCompatActivity() {
             onLog = { msg -> runOnUiThread { binding.textConnStatus.text = msg } },
             onGroupOwnerIp = { ip ->
                 runOnUiThread {
-                    binding.editIp.setText(ip)
+                    onHostReady(ip)
                     binding.textConnStatus.text = "Wi-Fi Direct ready. Host IP: $ip"
                     binding.buttonDiscover.isEnabled = true
                 }
