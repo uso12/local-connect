@@ -191,6 +191,7 @@ M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真
 - CameraX `ImageAnalysis` 采集 320x240 前摄帧，JPEG(45) 压缩后按 1000B UDP 分片，经 45683 发送
 - 远端按 frameId/chunkIndex 重组后实时显示，本地小窗显示当前采集帧
 - 当前是 MJPEG MVP，便于快速验证直连带宽/延迟；后续可替换为下方 H.264/MediaCodec 设计以降低码率
+- 2026-07-07 实测修复：主机→客户端单向不通时，视频 UDP 改为学习收到包的真实 `address:port` 后回发；同时降到 240x180/JPEG(32)/约 4.5fps 减少卡顿
 
 - **信令帧**：CALL_INVITE / ACCEPT / REJECT / BYE / BITRATE_HINT
 - **语音链路**：AudioRecord（VOICE_COMMUNICATION 音源，48kHz 单声道）→ MediaCodec AAC

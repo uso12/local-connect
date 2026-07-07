@@ -41,6 +41,8 @@ class RealtimeVideoCall(
     private var cameraProvider: ProcessCameraProvider? = null
     private var frameId = 0
     private var lastFrameMs = 0L
+    @Volatile
+    private var learnedTarget: InetSocketAddress? = null
 
     fun isRunning(): Boolean = running.get()
 
@@ -84,7 +86,7 @@ class RealtimeVideoCall(
             val provider = future.get()
             cameraProvider = provider
             val analysis = ImageAnalysis.Builder()
-                .setTargetResolution(Size(320, 240))
+                .setTargetResolution(Size(240, 180))
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
                 .also {
@@ -124,6 +126,7 @@ class RealtimeVideoCall(
                     packet.length
                 }.getOrDefault(-1)
                 if (length <= HEADER_BYTES) continue
+                learnedTarget = InetSocketAddress(packet.address, packet.port)
                 val header = ByteBuffer.wrap(packet.data, 0, HEADER_BYTES)
                 val id = header.int
                 val index = header.short.toInt() and 0xffff
@@ -141,7 +144,7 @@ class RealtimeVideoCall(
 
     private fun sendFrame(jpeg: ByteArray) {
         val s = socket ?: return
-        val target = InetSocketAddress(peerIp, ChatProtocol.VIDEO_MEDIA_PORT)
+        val target = learnedTarget ?: InetSocketAddress(peerIp, ChatProtocol.VIDEO_MEDIA_PORT)
         val id = frameId++
         val count = ((jpeg.size + CHUNK_BYTES - 1) / CHUNK_BYTES).coerceAtMost(MAX_CHUNKS)
         if (count <= 0 || jpeg.size > CHUNK_BYTES * MAX_CHUNKS) return
@@ -231,10 +234,10 @@ class RealtimeVideoCall(
     }
 
     companion object {
-        private const val FRAME_INTERVAL_MS = 140L
-        private const val JPEG_QUALITY = 45
+        private const val FRAME_INTERVAL_MS = 220L
+        private const val JPEG_QUALITY = 32
         private const val HEADER_BYTES = 8
-        private const val CHUNK_BYTES = 1_000
+        private const val CHUNK_BYTES = 900
         private const val MAX_CHUNKS = 64
         private const val MAX_PACKET = HEADER_BYTES + CHUNK_BYTES
     }
