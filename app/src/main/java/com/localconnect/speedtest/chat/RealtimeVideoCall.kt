@@ -41,6 +41,9 @@ class RealtimeVideoCall(
     private var cameraProvider: ProcessCameraProvider? = null
     private var frameId = 0
     private var lastFrameMs = 0L
+    private var sentFrames = 0
+    private var receivedFrames = 0
+    private var lastStatusMs = 0L
     @Volatile
     private var learnedTarget: InetSocketAddress? = null
 
@@ -56,12 +59,13 @@ class RealtimeVideoCall(
             socket = DatagramSocket(null).apply {
                 reuseAddress = true
                 bind(InetSocketAddress(ChatProtocol.VIDEO_MEDIA_PORT))
+                soTimeout = 1000
             }
             running.set(true)
             panel.post { panel.visibility = View.VISIBLE }
             startReceiver()
             startCamera()
-            onState("实时视频通话中")
+            reportStats(force = true)
             true
         } catch (e: Exception) {
             onState("实时视频启动失败：${e.message ?: e.javaClass.simpleName}")
@@ -96,9 +100,15 @@ class RealtimeVideoCall(
                             val now = System.currentTimeMillis()
                             if (now - lastFrameMs >= FRAME_INTERVAL_MS) {
                                 lastFrameMs = now
-                                val jpeg = imageToJpeg(image)
-                                sendFrame(jpeg)
-                                showJpeg(localView, jpeg)
+                                runCatching {
+                                    val jpeg = imageToJpeg(image)
+                                    sendFrame(jpeg)
+                                    sentFrames++
+                                    showJpeg(localView, jpeg)
+                                    reportStats()
+                                }.onFailure { e ->
+                                    reportCaptureFailure(e)
+                                }
                             }
                         } finally {
                             image.close()
@@ -106,12 +116,19 @@ class RealtimeVideoCall(
                     }
                 }
             provider.unbindAll()
-            provider.bindToLifecycle(
-                lifecycleOwner,
-                CameraSelector.DEFAULT_FRONT_CAMERA,
-                analysis,
-            )
+            bindCamera(provider, analysis)
         }, ContextCompat.getMainExecutor(context))
+    }
+
+    private fun bindCamera(provider: ProcessCameraProvider, analysis: ImageAnalysis) {
+        val selectors = listOf(CameraSelector.DEFAULT_FRONT_CAMERA, CameraSelector.DEFAULT_BACK_CAMERA)
+        for (selector in selectors) {
+            val bound = runCatching {
+                provider.bindToLifecycle(lifecycleOwner, selector, analysis)
+            }.isSuccess
+            if (bound) return
+        }
+        onState("视频采集启动失败：前后摄像头都不可用")
     }
 
     private fun startReceiver() {
@@ -136,6 +153,8 @@ class RealtimeVideoCall(
                 val frame = frames.getOrPut(id) { FrameBuffer(count) }
                 if (frame.put(index, payload)) {
                     showJpeg(remoteView, frame.bytes())
+                    receivedFrames++
+                    reportStats()
                     frames.keys.filter { it <= id - 8 }.forEach { frames.remove(it) }
                 }
             }
@@ -165,15 +184,17 @@ class RealtimeVideoCall(
 
     private fun imageToJpeg(image: ImageProxy): ByteArray {
         val nv21 = yuv420ToNv21(image)
-        val yuv = YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
+        val crop = image.cropRect
+        val yuv = YuvImage(nv21, ImageFormat.NV21, crop.width(), crop.height(), null)
         val baos = ByteArrayOutputStream()
-        yuv.compressToJpeg(Rect(0, 0, image.width, image.height), JPEG_QUALITY, baos)
+        yuv.compressToJpeg(Rect(0, 0, crop.width(), crop.height()), JPEG_QUALITY, baos)
         return baos.toByteArray()
     }
 
     private fun yuv420ToNv21(image: ImageProxy): ByteArray {
-        val width = image.width
-        val height = image.height
+        val crop = image.cropRect
+        val width = crop.width()
+        val height = crop.height()
         val ySize = width * height
         val out = ByteArray(ySize + ySize / 2)
         val yPlane = image.planes[0]
@@ -182,23 +203,42 @@ class RealtimeVideoCall(
         val yBuffer = yPlane.buffer
         var outPos = 0
         for (row in 0 until height) {
-            yBuffer.position(row * yPlane.rowStride)
-            yBuffer.get(out, outPos, width)
-            outPos += width
+            val srcRow = crop.top + row
+            val rowStart = srcRow * yPlane.rowStride + crop.left * yPlane.pixelStride
+            for (col in 0 until width) {
+                out[outPos++] = yBuffer.get(rowStart + col * yPlane.pixelStride)
+            }
         }
         val uBuffer = uPlane.buffer
         val vBuffer = vPlane.buffer
         val chromaHeight = height / 2
         val chromaWidth = width / 2
+        val cropTop = crop.top / 2
+        val cropLeft = crop.left / 2
         for (row in 0 until chromaHeight) {
-            val uRow = row * uPlane.rowStride
-            val vRow = row * vPlane.rowStride
+            val uRow = (cropTop + row) * uPlane.rowStride
+            val vRow = (cropTop + row) * vPlane.rowStride
             for (col in 0 until chromaWidth) {
-                out[outPos++] = vBuffer.get(vRow + col * vPlane.pixelStride)
-                out[outPos++] = uBuffer.get(uRow + col * uPlane.pixelStride)
+                out[outPos++] = vBuffer.get(vRow + (cropLeft + col) * vPlane.pixelStride)
+                out[outPos++] = uBuffer.get(uRow + (cropLeft + col) * uPlane.pixelStride)
             }
         }
         return out
+    }
+
+    private fun reportCaptureFailure(e: Throwable) {
+        val now = System.currentTimeMillis()
+        if (now - lastStatusMs < 2000) return
+        lastStatusMs = now
+        onState("视频采集帧处理失败：${e.message ?: e.javaClass.simpleName}")
+    }
+
+    private fun reportStats(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastStatusMs < 1200) return
+        lastStatusMs = now
+        val target = learnedTarget?.address?.hostAddress ?: peerIp
+        onState("实时视频通话中 · 本地$sentFrames 远端$receivedFrames · $target")
     }
 
     private fun showJpeg(view: ImageView, jpeg: ByteArray) {
