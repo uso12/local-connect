@@ -52,6 +52,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     private var videoCall: RealtimeVideoCall? = null
     private var inAudioCall = false
     private var inVideoCall = false
+    private var isHostMode = false
 
     private val messages = mutableListOf<ChatMessage>()
     private val moderator: ContentModerator = KeywordModerator
@@ -204,15 +205,16 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         }
 
         val isHost = intent.getStringExtra(EXTRA_MODE) == "host"
+        isHostMode = isHost
         val hostIp = intent.getStringExtra(EXTRA_HOST_IP)
         peerIp = hostIp
         session = ChatSession(this, isHost, hostIp, cacheDir, this).also { it.start() }
     }
 
     override fun onDestroy() {
-        session?.stop()
         endAudioCall(sendBye = true)
         endVideoCall(sendBye = true)
+        session?.stop()
         runCatching { recorder?.release() }
         runCatching { player?.release() }
         super.onDestroy()
@@ -375,6 +377,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         val call = RealtimeVideoCall(
             context = this,
             lifecycleOwner = this,
+            isHost = isHostMode,
             peerIp = ip,
             localView = binding.imageLocalVideo,
             remoteView = binding.imageRemoteVideo,

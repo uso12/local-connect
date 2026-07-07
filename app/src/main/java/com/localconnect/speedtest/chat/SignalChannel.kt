@@ -33,6 +33,7 @@ class SignalChannel(
         /** 对方资料到达（每次连接建立后交换一次，含完整头像） */
         fun onPeerProfile(profileJson: String)
         fun onPeerEnteredChat()
+        fun onPeerLeftChat()
         fun onLog(msg: String)
     }
 
@@ -75,6 +76,13 @@ class SignalChannel(
             } else {
                 listener.onLog(context.getString(R.string.signal_queued))
             }
+        }
+    }
+
+    fun sendLeaveChat() {
+        pendingEnter = false
+        thread(isDaemon = true) {
+            writeLine(MSG_LEAVE)
         }
     }
 
@@ -141,6 +149,7 @@ class SignalChannel(
                 val line = reader.readLine() ?: break
                 when {
                     line == MSG_ENTER -> listener.onPeerEnteredChat()
+                    line == MSG_LEAVE -> listener.onPeerLeftChat()
                     line.startsWith(MSG_PROFILE) ->
                         listener.onPeerProfile(line.removePrefix(MSG_PROFILE))
                 }
@@ -156,6 +165,7 @@ class SignalChannel(
     companion object {
         const val PORT = 45681
         private const val MSG_ENTER = "ENTER_CHAT"
+        private const val MSG_LEAVE = "LEAVE_CHAT"
         private const val MSG_PROFILE = "PROFILE|"
     }
 }

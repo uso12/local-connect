@@ -38,6 +38,8 @@ class HostActivity : LocalizedActivity() {
     private var pendingInvite = false
     private var inviteDialog: AlertDialog? = null
     private var inviteWaitedForProfile = false
+    private var peerInChat = false
+    private var launchedChat = false
 
     /** 最近一次 BLE 广播参数 (ssid, pass, ip)，用于回到本页时以最新资料重挂载荷 */
     private var lastBleArgs: Triple<String, String, String>? = null
@@ -144,7 +146,14 @@ class HostActivity : LocalizedActivity() {
                 }
 
                 override fun onPeerEnteredChat() {
-                    runOnUiThread { showEnterChatInvite() }
+                    runOnUiThread {
+                        peerInChat = true
+                        showEnterChatInvite()
+                    }
+                }
+
+                override fun onPeerLeftChat() {
+                    runOnUiThread { clearPeerChatInvite(showStatus = true) }
                 }
 
                 override fun onLog(msg: String) = appendLog(msg)
@@ -153,6 +162,7 @@ class HostActivity : LocalizedActivity() {
     }
 
     private fun enterChat() {
+        launchedChat = true
         signalChannel?.sendEnterChat()
         inviteShown = false
         startActivity(
@@ -163,6 +173,7 @@ class HostActivity : LocalizedActivity() {
 
     /** 对方先进聊天 → 弹出对方资料卡并询问是否进入。本页不在前台时排队，回来再弹。 */
     private fun showEnterChatInvite() {
+        if (!peerInChat || launchedChat) return
         if (!resumed) {
             pendingInvite = true
             return
@@ -202,6 +213,7 @@ class HostActivity : LocalizedActivity() {
     }
 
     private fun refreshEnterChatInvite() {
+        if (!peerInChat) return
         if (inviteShown) {
             inviteDialog?.dismiss()
             inviteShown = false
@@ -209,6 +221,17 @@ class HostActivity : LocalizedActivity() {
         pendingInvite = false
         inviteWaitedForProfile = false
         showEnterChatInvite()
+    }
+
+    private fun clearPeerChatInvite(showStatus: Boolean) {
+        peerInChat = false
+        pendingInvite = false
+        inviteWaitedForProfile = false
+        if (inviteShown) {
+            inviteDialog?.dismiss()
+            inviteShown = false
+        }
+        if (showStatus) appendLog(getString(R.string.signal_peer_left_chat))
     }
 
     /** 群组就绪后开 BLE 广播：客户端"扫描附近的人"即可看到并点选加入。 */
@@ -259,9 +282,13 @@ class HostActivity : LocalizedActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (launchedChat) {
+            launchedChat = false
+            signalChannel?.sendLeaveChat()
+        }
         // 从"我的主页"改完资料回来 → 用最新资料重挂 BLE 载荷
         if (bleStarted) armBlePayload()
-        if (pendingInvite) {
+        if (pendingInvite && peerInChat) {
             pendingInvite = false
             showEnterChatInvite()
         }

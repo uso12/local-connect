@@ -46,6 +46,8 @@ class ClientActivity : LocalizedActivity() {
     private var pendingInvite = false
     private var inviteDialog: AlertDialog? = null
     private var inviteWaitedForProfile = false
+    private var peerInChat = false
+    private var launchedChat = false
 
     private val records = mutableListOf<TestRecord>()
     private var lastPing: SpeedTestClient.PingStats? = null
@@ -107,7 +109,11 @@ class ClientActivity : LocalizedActivity() {
         super.onResume()
         resumed = true
         signalHandler.post(signalPoll)
-        if (pendingInvite) {
+        if (launchedChat) {
+            launchedChat = false
+            signalChannel?.sendLeaveChat()
+        }
+        if (pendingInvite && peerInChat) {
             pendingInvite = false
             showEnterChatInvite()
         }
@@ -149,7 +155,14 @@ class ClientActivity : LocalizedActivity() {
                 }
 
                 override fun onPeerEnteredChat() {
-                    runOnUiThread { showEnterChatInvite() }
+                    runOnUiThread {
+                        peerInChat = true
+                        showEnterChatInvite()
+                    }
+                }
+
+                override fun onPeerLeftChat() {
+                    runOnUiThread { clearPeerChatInvite(showStatus = true) }
                 }
 
                 override fun onLog(msg: String) {
@@ -161,6 +174,7 @@ class ClientActivity : LocalizedActivity() {
 
     /** 对方先进聊天 → 弹出对方资料卡并询问是否进入。本页不在前台时排队，回来再弹。 */
     private fun showEnterChatInvite() {
+        if (!peerInChat || launchedChat) return
         if (!resumed) {
             pendingInvite = true
             return
@@ -198,6 +212,7 @@ class ClientActivity : LocalizedActivity() {
     }
 
     private fun refreshEnterChatInvite() {
+        if (!peerInChat) return
         if (inviteShown) {
             inviteDialog?.dismiss()
             inviteShown = false
@@ -205,6 +220,17 @@ class ClientActivity : LocalizedActivity() {
         pendingInvite = false
         inviteWaitedForProfile = false
         showEnterChatInvite()
+    }
+
+    private fun clearPeerChatInvite(showStatus: Boolean) {
+        peerInChat = false
+        pendingInvite = false
+        inviteWaitedForProfile = false
+        if (inviteShown) {
+            inviteDialog?.dismiss()
+            inviteShown = false
+        }
+        if (showStatus) binding.textConnStatus.text = getString(R.string.signal_peer_left_chat)
     }
 
     // ---------- M2：BLE 附近的人 ----------
@@ -326,6 +352,7 @@ class ClientActivity : LocalizedActivity() {
             Toast.makeText(this, R.string.client_enter_chat_need_host, Toast.LENGTH_SHORT).show()
             return
         }
+        launchedChat = true
         signalChannel?.sendEnterChat()
         inviteShown = false
         startActivity(

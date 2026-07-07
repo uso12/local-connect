@@ -225,6 +225,7 @@
     <string name="signal_port_in_use">信令端口占用：%1$s</string>
     <string name="signal_connected_host">信令通道已连接（对方已入群）</string>
     <string name="signal_connected_client">信令通道已连接主机</string>
+    <string name="signal_peer_left_chat">对方已退出聊天</string>
 
     <string name="profile_unknown_user">未知用户</string>
     <string name="profile_empty_bio">（对方未填写简介）</string>

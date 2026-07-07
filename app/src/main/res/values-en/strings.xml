@@ -225,6 +225,7 @@
     <string name="signal_port_in_use">Signal port is in use: %1$s</string>
     <string name="signal_connected_host">Signal channel connected (peer joined group)</string>
     <string name="signal_connected_client">Signal channel connected to host</string>
+    <string name="signal_peer_left_chat">Peer left chat</string>
 
     <string name="profile_unknown_user">Unknown user</string>
     <string name="profile_empty_bio">(Peer has not written a bio)</string>
