@@ -14,7 +14,7 @@
 | 发现层 | BLE 广播/扫描（"附近的人"列表数据源）+ GATT 加密凭据交换 | ✅ M2 已实现 |
 | 会话层 | 聊天协议（TCP 45680，帧格式见下） | 🔨 M1 本次实现 |
 | 安全层 | ContentModerator 审查管线（当前 Noop，未来端侧模型） | 🔨 M1 接入通路 |
-| 媒体层 | 语音/视频消息（文件传输）；UDP 实时语音通话 | ✅ M3 语音已实现 / 视频流 M3.2 |
+| 媒体层 | 语音/视频消息（文件传输）；UDP 实时语音 + MJPEG 实时视频 | ✅ M3 MVP 已实现 |
 
 ## 里程碑
 
@@ -129,7 +129,7 @@ M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真
 
 - 聊天为 1 对 1 单连接；主机退出聊天页即断开，重进重连
 - 记录只存内存与缓存目录，退出即焚（隐私定位，持久化留待产品决策）
-- 语音/视频消息仍为整文件传输后播放；实时语音通话已走 UDP 45682
+- 语音/视频消息仍为整文件传输后播放；实时语音走 UDP 45682，实时视频走 UDP 45683
 - 收到的语音/图片/视频都进入 `ContentModerator` 管线；语音 ASR 仍待端侧模型接入
 
 ### M2（✅ 已实现）：BLE 发现层
@@ -176,18 +176,21 @@ M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真
 
 ### M3（🔨 实时语音已实现）：实时语音/视频通话
 
-**端口**：TCP 45681 信令 · UDP 45682 媒体流
+**端口**：TCP 45680 聊天内通话信令 · UDP 45682 语音 · UDP 45683 视频
 
 #### M3.1（✅ 已实现）：实时语音 MVP
 
-- 聊天 TCP 45680 新增 `CALL_SIGNAL` 帧：`CALL_INVITE_AUDIO / CALL_ACCEPT_AUDIO / CALL_REJECT / CALL_BYE`
+- 聊天 TCP 45680 新增 `CALL_SIGNAL` 帧：`CALL_INVITE_AUDIO / CALL_INVITE_VIDEO / CALL_ACCEPT_* / CALL_REJECT / CALL_BYE`
 - 媒体走 UDP 45682，16kHz mono PCM16，20ms 一包，包头含 seq/timestamp
 - `RealtimeAudioCall` 使用 `AudioRecord(VOICE_COMMUNICATION)` + `AudioTrack`，启用系统 AEC/NS（可用时）
 - 聊天页新增「实时语音」按钮：发起、接听、拒绝、挂断均可用
 
-#### M3.2（📋 待执行）：实时视频流
+#### M3.2（✅ MVP 已实现）：实时视频流
 
-当前视频通话按钮已接入信令入口，但会提示降级到实时语音。真正视频流仍按下方 CameraX/MediaCodec 设计实现。
+- 聊天页「视频通话」按钮支持发起、接听、拒绝、挂断
+- CameraX `ImageAnalysis` 采集 320x240 前摄帧，JPEG(45) 压缩后按 1000B UDP 分片，经 45683 发送
+- 远端按 frameId/chunkIndex 重组后实时显示，本地小窗显示当前采集帧
+- 当前是 MJPEG MVP，便于快速验证直连带宽/延迟；后续可替换为下方 H.264/MediaCodec 设计以降低码率
 
 - **信令帧**：CALL_INVITE / ACCEPT / REJECT / BYE / BITRATE_HINT
 - **语音链路**：AudioRecord（VOICE_COMMUNICATION 音源，48kHz 单声道）→ MediaCodec AAC
@@ -214,6 +217,7 @@ M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真
   SUSPICIOUS（消息加 ⚠️ 前缀展示）/ BLOCK（拦截并显示系统提示），
   让 ChatActivity 审查管线的三种 Verdict 从第一天起就有真实的 UI 表现
 - [x] 步骤 1a：规则版严格模式文本分类（骚扰/辱骂/性骚扰/导流联系方式），后续替换为 MediaPipe/TFLite 模型
+  - 2026-07-07 反馈修复：补充“奶子/乳房/奶头/胸部”等性骚扰词，且发出文本也先过本地审核
 - [x] 步骤 2a：图片启发式 NSFW baseline + 视频 0%/50%/90% 抽帧复用图片审核；
   收到媒体**先分析后渲染**，命中图片先马赛克，视频先显示 ⚠️ 提示
 - [ ] 步骤 2b：替换真实端侧 NSFW 模型（TFLite NSFW / MediaPipe ImageClassifier）

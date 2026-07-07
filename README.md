@@ -9,10 +9,10 @@
 - `version-2`（V2）：Google Nearby 私有信道实验
 - `version-3`（V3）：双传输（Wi-Fi Direct 2.4GHz 锁频建群 + legacy WPA2 备用加入 + Nearby），
   连接排障记录见 [VERSION_3_PLAN.md](VERSION_3_PLAN.md)
-- `master-2`（V4）：约会 App 功能层（个人主页、BLE 附近的人、随机凭据直连、聊天/语音/图片/视频消息），
+- `master-2`（V4）：约会 App 功能层（个人主页、BLE 附近的人、随机凭据直连、聊天/语音/图片/视频消息、实时音视频 MVP），
   规划与实现记录见 [VERSION_4_PLAN.md](VERSION_4_PLAN.md)
 
-端口约定：UDP 45678 发现 · TCP 45679 测速 · TCP 45680 聊天 · TCP 45681 聊天邀请/资料信令
+端口约定：UDP 45678 发现 · TCP 45679 测速 · TCP 45680 聊天/通话信令 · TCP 45681 聊天邀请/资料信令 · UDP 45682 实时语音 · UDP 45683 实时视频
 
 ## 架构
 

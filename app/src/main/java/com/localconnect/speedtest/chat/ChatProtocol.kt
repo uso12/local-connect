@@ -11,6 +11,7 @@ package com.localconnect.speedtest.chat
 object ChatProtocol {
     const val PORT = 45680
     const val CALL_MEDIA_PORT = 45682
+    const val VIDEO_MEDIA_PORT = 45683
 
     const val TYPE_PROFILE: Byte = 1
     const val TYPE_TEXT: Byte = 2
@@ -22,6 +23,7 @@ object ChatProtocol {
     const val CALL_INVITE_AUDIO = "CALL_INVITE_AUDIO"
     const val CALL_INVITE_VIDEO = "CALL_INVITE_VIDEO"
     const val CALL_ACCEPT_AUDIO = "CALL_ACCEPT_AUDIO"
+    const val CALL_ACCEPT_VIDEO = "CALL_ACCEPT_VIDEO"
     const val CALL_REJECT = "CALL_REJECT"
     const val CALL_BYE = "CALL_BYE"
 

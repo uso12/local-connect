@@ -24,6 +24,7 @@ object KeywordModerator : ContentModerator {
     private val suspiciousWords = listOf(
         "转账", "借点钱", "裸聊", "加个微信付", "刷单",
         "开房", "约炮", "发裸照", "私密照", "露点", "包养",
+        "奶子", "乳房", "奶头", "胸部", "大胸", "摸胸",
     )
 
     override suspend fun analyzeText(text: String): ContentModerator.Verdict {
