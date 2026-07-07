@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 
 /** 约会资料。仅存本地，连接建立后通过聊天协议 PROFILE 帧交换。 */
 data class UserProfile(
@@ -52,7 +53,29 @@ data class UserProfile(
         put("emoji", emoji)
         put("bio", bio.take(36))
         put("interests", interests.take(18))
+        avatarPreviewB64()?.let { put("avatar", it) }
     }.toString()
+
+    private fun avatarPreviewB64(): String? = try {
+        val src = avatarBitmap() ?: return null
+        val maxSide = maxOf(src.width, src.height)
+        val bmp = if (maxSide > 96) {
+            val scale = 96f / maxSide
+            Bitmap.createScaledBitmap(
+                src,
+                (src.width * scale).toInt().coerceAtLeast(1),
+                (src.height * scale).toInt().coerceAtLeast(1),
+                true,
+            )
+        } else {
+            src
+        }
+        val baos = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 68, baos)
+        Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+    } catch (_: Exception) {
+        null
+    }
 
     companion object {
         fun fromJson(json: String): UserProfile = try {

@@ -39,8 +39,12 @@ class BleHostAdvertiser(
     private var profileJson: ByteArray = ByteArray(0)
 
     @Volatile
+    private var legacyProfileJson: ByteArray = ByteArray(0)
+
+    @Volatile
     private var keyPair: KeyPair? = null
     private val sessionKeys = ConcurrentHashMap<String, ByteArray>()
+    private val profileOffsets = ConcurrentHashMap<String, Int>()
 
     @SuppressLint("MissingPermission")
     fun start(
@@ -63,8 +67,12 @@ class BleHostAdvertiser(
             put("name", displayName)
         }.toString().toByteArray(Charsets.UTF_8)
         profileJson = previewJson.toByteArray(Charsets.UTF_8)
+        legacyProfileJson = runCatching {
+            JSONObject(previewJson).apply { remove("avatar") }.toString().toByteArray(Charsets.UTF_8)
+        }.getOrDefault(profileJson)
         keyPair = BleCrypto.newKeyPair()
         sessionKeys.clear()
+        profileOffsets.clear()
         onLog("BLE 载荷就绪：资料预览 ${profileJson.size}B / 凭据 ${credentialsJson.size}B")
 
         try {
@@ -104,6 +112,20 @@ class BleHostAdvertiser(
             service.addCharacteristic(
                 BluetoothGattCharacteristic(
                     BleConstants.PROFILE_CHAR_UUID,
+                    BluetoothGattCharacteristic.PROPERTY_READ,
+                    BluetoothGattCharacteristic.PERMISSION_READ,
+                )
+            )
+            service.addCharacteristic(
+                BluetoothGattCharacteristic(
+                    BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID,
+                    BluetoothGattCharacteristic.PROPERTY_WRITE,
+                    BluetoothGattCharacteristic.PERMISSION_WRITE,
+                )
+            )
+            service.addCharacteristic(
+                BluetoothGattCharacteristic(
+                    BleConstants.PROFILE_CHUNK_CHAR_UUID,
                     BluetoothGattCharacteristic.PROPERTY_READ,
                     BluetoothGattCharacteristic.PERMISSION_READ,
                 )
@@ -158,6 +180,7 @@ class BleHostAdvertiser(
         gattServer = null
         keyPair = null
         sessionKeys.clear()
+        profileOffsets.clear()
     }
 
     private val gattCallback = object : BluetoothGattServerCallback() {
@@ -174,7 +197,15 @@ class BleHostAdvertiser(
                         .put("error", "secure_credentials_required")
                         .toString()
                         .toByteArray(Charsets.UTF_8)
-                    BleConstants.PROFILE_CHAR_UUID -> profileJson
+                    BleConstants.PROFILE_CHAR_UUID -> legacyProfileJson
+                    BleConstants.PROFILE_CHUNK_CHAR_UUID -> {
+                        val start = profileOffsets[device.address] ?: 0
+                        if (start >= profileJson.size) ByteArray(0)
+                        else profileJson.copyOfRange(
+                            start,
+                            (start + BleConstants.PROFILE_CHUNK_BYTES).coerceAtMost(profileJson.size),
+                        )
+                    }
                     BleConstants.HOST_KEY_CHAR_UUID -> keyPair?.public?.encoded
                     BleConstants.SECURE_CRED_CHAR_UUID -> {
                         val key = sessionKeys[device.address]
@@ -202,6 +233,7 @@ class BleHostAdvertiser(
                 if (offset == 0) {
                     val what = when (characteristic.uuid) {
                         BleConstants.PROFILE_CHAR_UUID -> "资料"
+                        BleConstants.PROFILE_CHUNK_CHAR_UUID -> "资料分片"
                         BleConstants.HOST_KEY_CHAR_UUID -> "主机公钥"
                         BleConstants.SECURE_CRED_CHAR_UUID -> "加密凭据"
                         else -> "兼容响应"
@@ -222,6 +254,21 @@ class BleHostAdvertiser(
             offset: Int,
             value: ByteArray,
         ) {
+            if (characteristic.uuid == BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID) {
+                val nextOffset = if (value.size >= 4) {
+                    ((value[0].toInt() and 0xff) shl 24) or
+                        ((value[1].toInt() and 0xff) shl 16) or
+                        ((value[2].toInt() and 0xff) shl 8) or
+                        (value[3].toInt() and 0xff)
+                } else {
+                    0
+                }
+                profileOffsets[device.address] = nextOffset.coerceAtLeast(0)
+                if (responseNeeded) {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, ByteArray(0))
+                }
+                return
+            }
             if (characteristic.uuid != BleConstants.CLIENT_KEY_CHAR_UUID || offset != 0) {
                 if (responseNeeded) {
                     gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, ByteArray(0))

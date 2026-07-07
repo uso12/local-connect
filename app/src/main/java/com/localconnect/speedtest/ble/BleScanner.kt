@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.security.KeyPair
 
 /**
@@ -109,6 +110,8 @@ class BleScanner(
 
     private var finished = false
     private var pendingProfile: String? = null
+    private var pendingProfileBytes = ByteArrayOutputStream()
+    private var pendingProfileOffset = 0
     private var pendingKeyPair: KeyPair? = null
     private var pendingAesKey: ByteArray? = null
     private var pendingPairingCode: String? = null
@@ -123,6 +126,8 @@ class BleScanner(
         closeGatt()
         finished = false
         pendingProfile = null
+        pendingProfileBytes = ByteArrayOutputStream()
+        pendingProfileOffset = 0
         pendingKeyPair = null
         pendingAesKey = null
         pendingPairingCode = null
@@ -169,7 +174,11 @@ class BleScanner(
                 return
             }
             val profChar = svc.getCharacteristic(BleConstants.PROFILE_CHAR_UUID)
-            if (profChar != null) {
+            val chunkChar = svc.getCharacteristic(BleConstants.PROFILE_CHUNK_CHAR_UUID)
+            val offsetChar = svc.getCharacteristic(BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID)
+            if (chunkChar != null && offsetChar != null) {
+                writeProfileChunkOffset(g, 0)
+            } else if (profChar != null) {
                 @Suppress("DEPRECATION")
                 g.readCharacteristic(profChar)
             } else {
@@ -194,6 +203,27 @@ class BleScanner(
                         onLog("资料读取失败 (status $status)")
                     }
                     readHostKey(g)
+                }
+
+                BleConstants.PROFILE_CHUNK_CHAR_UUID -> {
+                    if (status == BluetoothGatt.GATT_SUCCESS) {
+                        @Suppress("DEPRECATION")
+                        val raw = characteristic.value ?: ByteArray(0)
+                        if (raw.isNotEmpty()) {
+                            pendingProfileBytes.write(raw)
+                            pendingProfileOffset += raw.size
+                        }
+                        if (raw.size == BleConstants.PROFILE_CHUNK_BYTES) {
+                            writeProfileChunkOffset(g, pendingProfileOffset)
+                        } else {
+                            pendingProfile = String(pendingProfileBytes.toByteArray(), Charsets.UTF_8)
+                            onLog("已收到对方资料（${pendingProfileBytes.size()}B，含头像预览）")
+                            readHostKey(g)
+                        }
+                    } else {
+                        onLog("资料分片读取失败 (status $status)")
+                        readHostKey(g)
+                    }
                 }
 
                 BleConstants.HOST_KEY_CHAR_UUID -> {
@@ -270,6 +300,15 @@ class BleScanner(
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) {
+            if (characteristic.uuid == BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID) {
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    readProfileChunk(g)
+                } else {
+                    onLog("资料分片 offset 写入失败 (status $status)")
+                    readHostKey(g)
+                }
+                return
+            }
             if (characteristic.uuid != BleConstants.CLIENT_KEY_CHAR_UUID) return
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 pendingPairingCode?.let { onLog("BLE 配对确认码 $it，请与主机日志一致") }
@@ -290,6 +329,44 @@ class BleScanner(
         } else {
             @Suppress("DEPRECATION")
             g.readCharacteristic(hostKey)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun writeProfileChunkOffset(g: BluetoothGatt, offset: Int) {
+        val offsetChar = g.getService(BleConstants.SERVICE_UUID)
+            ?.getCharacteristic(BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID)
+        if (offsetChar == null) {
+            readHostKey(g)
+            return
+        }
+        val value = byteArrayOf(
+            ((offset ushr 24) and 0xff).toByte(),
+            ((offset ushr 16) and 0xff).toByte(),
+            ((offset ushr 8) and 0xff).toByte(),
+            (offset and 0xff).toByte(),
+        )
+        @Suppress("DEPRECATION")
+        offsetChar.value = value
+        @Suppress("DEPRECATION")
+        if (!g.writeCharacteristic(offsetChar)) {
+            onLog("资料分片 offset 写入未启动")
+            readHostKey(g)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readProfileChunk(g: BluetoothGatt) {
+        val chunk = g.getService(BleConstants.SERVICE_UUID)
+            ?.getCharacteristic(BleConstants.PROFILE_CHUNK_CHAR_UUID)
+        if (chunk == null) {
+            readHostKey(g)
+            return
+        }
+        @Suppress("DEPRECATION")
+        if (!g.readCharacteristic(chunk)) {
+            onLog("资料分片读取未启动")
+            readHostKey(g)
         }
     }
 
