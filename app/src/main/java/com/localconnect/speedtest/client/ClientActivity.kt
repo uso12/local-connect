@@ -12,9 +12,10 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.localconnect.speedtest.R
 import com.localconnect.speedtest.databinding.ActivityClientBinding
+import com.localconnect.speedtest.i18n.LocalizedActivity
 import com.localconnect.speedtest.model.TestRecord
 import com.localconnect.speedtest.ble.BleScanner
 import com.localconnect.speedtest.chat.ChatActivity
@@ -30,7 +31,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-class ClientActivity : AppCompatActivity() {
+class ClientActivity : LocalizedActivity() {
 
     private lateinit var binding: ActivityClientBinding
     private lateinit var monitor: WifiSignalMonitor
@@ -65,9 +66,9 @@ class ClientActivity : AppCompatActivity() {
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
             binding.textConnStatus.text = if (grants.values.any { !it }) {
-                "Some permissions denied - discovery may fail. Grant them in app settings."
+                getString(R.string.client_permissions_denied)
             } else {
-                "Permissions granted. Tap discover."
+                getString(R.string.client_permissions_granted)
             }
         }
 
@@ -97,9 +98,9 @@ class ClientActivity : AppCompatActivity() {
         binding.buttonExport.setOnClickListener { exportCsv() }
         binding.radioGroupTransport.setOnCheckedChangeListener { _, _ ->
             binding.editIp.setText("")
-            binding.textConnStatus.text = selectedModeLabel() + " selected. Tap discover."
+            binding.textConnStatus.text = getString(R.string.client_mode_selected, selectedModeLabel())
         }
-        binding.textConnStatus.text = selectedModeLabel() + " selected. Tap discover."
+        binding.textConnStatus.text = getString(R.string.client_mode_selected, selectedModeLabel())
     }
 
     override fun onResume() {
@@ -133,6 +134,7 @@ class ClientActivity : AppCompatActivity() {
         if (ip.isBlank() || ip.startsWith("Nearby")) return
         signalChannel?.stop()
         signalChannel = SignalChannel(
+            context = this,
             isHost = false,
             hostIp = ip,
             profileProvider = { com.localconnect.speedtest.model.ProfileStore.load(this).toJson() },
@@ -141,7 +143,7 @@ class ClientActivity : AppCompatActivity() {
                     peerProfileJson = profileJson
                     val name = com.localconnect.speedtest.model.UserProfile.fromJson(profileJson).name
                     runOnUiThread {
-                        binding.textConnStatus.text = "已连接主机：$name"
+                        binding.textConnStatus.text = getString(R.string.client_connected_host, name)
                         if (pendingInvite || inviteShown) refreshEnterChatInvite()
                     }
                 }
@@ -178,12 +180,16 @@ class ClientActivity : AppCompatActivity() {
         inviteWaitedForProfile = false
         inviteShown = true
         val peer = peerProfileJson?.let { com.localconnect.speedtest.model.UserProfile.fromJson(it) }
-        val view = com.localconnect.speedtest.chat.ProfileCard.build(this, peer, "正在等你")
+        val view = com.localconnect.speedtest.chat.ProfileCard.build(
+            this,
+            peer,
+            getString(R.string.host_invite_waiting),
+        )
         inviteDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("💬 对方已进入聊天")
+            .setTitle(R.string.host_invite_title)
             .setView(view)
-            .setPositiveButton("进入聊天") { _, _ -> enterChat() }
-            .setNegativeButton("稍后", null)
+            .setPositiveButton(R.string.host_invite_enter) { _, _ -> enterChat() }
+            .setNegativeButton(R.string.host_invite_later, null)
             .setOnDismissListener {
                 inviteShown = false
                 inviteDialog = null
@@ -207,7 +213,7 @@ class ClientActivity : AppCompatActivity() {
         if (testing) return
         val missing = missingPermissions()
         if (missing.isNotEmpty()) {
-            binding.textConnStatus.text = "Waiting for permissions - grant them, then tap again."
+            binding.textConnStatus.text = getString(R.string.client_wait_permissions)
             permissionLauncher.launch(missing.toTypedArray())
             return
         }
@@ -225,9 +231,9 @@ class ClientActivity : AppCompatActivity() {
                     binding.buttonScanNearby.isEnabled = true
                     if (nearbyHosts.isEmpty()) {
                         binding.textConnStatus.text =
-                            "没有发现附近的人——确认主机已 Start（日志出现 BLE 广播中）且双端蓝牙已开启"
+                            getString(R.string.client_scan_none)
                     } else {
-                        binding.textConnStatus.text = "发现 ${nearbyHosts.size} 个人，点击加入"
+                        binding.textConnStatus.text = getString(R.string.client_scan_found, nearbyHosts.size)
                     }
                 }
             },
@@ -260,12 +266,12 @@ class ClientActivity : AppCompatActivity() {
     }
 
     private fun connectNearbyHost(host: BleScanner.NearbyHost) {
-        binding.textConnStatus.text = "正在获取 ${host.name} 的资料…"
+        binding.textConnStatus.text = getString(R.string.client_fetching_profile, host.name)
         bleScanner?.stopScan()
         bleScanner?.fetchHost(host.device) { info ->
             runOnUiThread {
                 if (info.ssid == null || info.pass == null) {
-                    binding.textConnStatus.text = "获取资料/凭据失败——请重试（对方需保持在主机页）"
+                    binding.textConnStatus.text = getString(R.string.client_fetch_failed)
                     return@runOnUiThread
                 }
                 showProfilePreview(host, info)
@@ -282,24 +288,24 @@ class ClientActivity : AppCompatActivity() {
             this,
             profile,
             listOfNotNull(
-                "信号 ${host.rssi} dBm",
-                info.pairingCode?.let { "确认码 $it" },
+                getString(R.string.client_signal_meta, host.rssi),
+                info.pairingCode?.let { getString(R.string.client_pairing_code, it) },
             ).joinToString(" · "),
         )
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setView(view)
-            .setPositiveButton("加入并聊天") { _, _ ->
+            .setPositiveButton(R.string.client_join_and_chat) { _, _ ->
                 joinWithCredentials(info.ssid!!, info.pass!!, info.ip ?: WifiDirectTransport.GROUP_OWNER_IP)
             }
-            .setNegativeButton("取消") { _, _ ->
-                binding.textConnStatus.text = "已取消，可重新扫描或点选其他人"
+            .setNegativeButton(R.string.cancel) { _, _ ->
+                binding.textConnStatus.text = getString(R.string.client_cancelled)
             }
             .show()
     }
 
     private fun joinWithCredentials(ssid: String, pass: String, hostIp: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            binding.textConnStatus.text = "自动加入需要 Android 10+"
+            binding.textConnStatus.text = getString(R.string.client_android_q_required)
             return
         }
         wifiDirect?.stop()
@@ -317,7 +323,7 @@ class ClientActivity : AppCompatActivity() {
     private fun enterChat() {
         val ip = binding.editIp.text.toString().trim()
         if (ip.isEmpty() || ip.startsWith("Nearby")) {
-            Toast.makeText(this, "先连上主机（自动发现或备用加入），IP 框有地址后再进聊天", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.client_enter_chat_need_host, Toast.LENGTH_SHORT).show()
             return
         }
         signalChannel?.sendEnterChat()
@@ -333,7 +339,7 @@ class ClientActivity : AppCompatActivity() {
     private fun joinFallback() {
         if (testing) return
         binding.textConnStatus.text =
-            "V4 已移除固定凭据加入：请点“扫描附近的人”，通过 BLE 加密读取一次性入群凭据。"
+            getString(R.string.client_fallback_removed)
     }
 
     private fun requestPermissionsIfNeeded() {
@@ -360,7 +366,7 @@ class ClientActivity : AppCompatActivity() {
         if (sig == null) {
             binding.textRssi.text = "--"
             binding.textRssi.setTextColor(Color.parseColor("#94A3B8"))
-            binding.textLevel.text = "Not connected"
+            binding.textLevel.text = getString(R.string.client_not_connected)
             binding.textLink.text = "--"
             binding.textFreq.text = "--"
             return
@@ -394,7 +400,7 @@ class ClientActivity : AppCompatActivity() {
         val missing = missingPermissions()
         if (missing.isNotEmpty()) {
             binding.textConnStatus.text =
-                "Waiting for permissions - grant them, then tap discover again."
+                getString(R.string.client_wait_permissions_discover)
             permissionLauncher.launch(missing.toTypedArray())
             return
         }
@@ -406,7 +412,7 @@ class ClientActivity : AppCompatActivity() {
     }
 
     private fun discoverWifiDirect() {
-        binding.textConnStatus.text = "Searching Wi-Fi Direct peers..."
+        binding.textConnStatus.text = getString(R.string.client_search_wifi_direct)
         wifiDirect?.stop()
         wifiDirect = WifiDirectTransport(
             context = this,
@@ -414,7 +420,7 @@ class ClientActivity : AppCompatActivity() {
             onGroupOwnerIp = { ip ->
                 runOnUiThread {
                     onHostReady(ip)
-                    binding.textConnStatus.text = "Wi-Fi Direct ready. Host IP: $ip"
+                    binding.textConnStatus.text = getString(R.string.client_wifi_ready, ip)
                     binding.buttonDiscover.isEnabled = true
                 }
             },
@@ -426,7 +432,7 @@ class ClientActivity : AppCompatActivity() {
     }
 
     private fun discoverNearby() {
-        binding.textConnStatus.text = "Searching Google Nearby hosters..."
+        binding.textConnStatus.text = getString(R.string.client_search_nearby)
         NearbyTransport.discoverAndConnect(
             context = this,
             name = localEndpointName(),
@@ -434,7 +440,7 @@ class ClientActivity : AppCompatActivity() {
             onConnected = { host ->
                 runOnUiThread {
                     binding.editIp.setText("Nearby: $host")
-                    binding.textConnStatus.text = "Nearby connection requested: $host"
+                    binding.textConnStatus.text = getString(R.string.client_nearby_requested, host)
                     binding.buttonDiscover.isEnabled = true
                 }
             },
@@ -443,7 +449,7 @@ class ClientActivity : AppCompatActivity() {
             delay(8000)
             binding.buttonDiscover.isEnabled = true
             if (!NearbyTransport.isConnected()) {
-                binding.textConnStatus.text = "No Nearby hoster connected. Check Google Play services support."
+                binding.textConnStatus.text = getString(R.string.client_no_nearby)
             }
         }
     }
@@ -452,14 +458,14 @@ class ClientActivity : AppCompatActivity() {
         if (testing) return
         val endpoint = if (selectedMode() == TransportMode.GOOGLE_NEARBY) {
             if (!NearbyTransport.isConnected()) {
-                Toast.makeText(this, "Discover a Google Nearby hoster first.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.client_discover_nearby_first, Toast.LENGTH_SHORT).show()
                 return
             }
             "nearby"
         } else {
             val ip = binding.editIp.text.toString().trim()
             if (ip.isEmpty()) {
-                Toast.makeText(this, "Discover a Wi-Fi Direct host IP first.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.client_discover_wifi_first, Toast.LENGTH_SHORT).show()
                 return
             }
             ip
@@ -469,7 +475,8 @@ class ClientActivity : AppCompatActivity() {
             try {
                 block(endpoint)
             } catch (e: Exception) {
-                binding.textConnStatus.text = "Test failed: ${e.message ?: e.javaClass.simpleName}"
+                binding.textConnStatus.text =
+                    getString(R.string.client_test_failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 setTesting(false)
             }
@@ -485,7 +492,7 @@ class ClientActivity : AppCompatActivity() {
     }
 
     private suspend fun doPing(endpoint: String) {
-        binding.textConnStatus.text = "Running latency test..."
+        binding.textConnStatus.text = getString(R.string.client_running_latency)
         val stats = if (selectedMode() == TransportMode.GOOGLE_NEARBY) {
             NearbyTransport.ping()
         } else {
@@ -493,19 +500,24 @@ class ClientActivity : AppCompatActivity() {
         }
         lastPing = stats
         binding.textPingResult.text =
-            "Latency: avg ${fmt1(stats.avgMs)} ms (min ${fmt1(stats.minMs)} / " +
-                "max ${fmt1(stats.maxMs)} / jitter ${fmt1(stats.jitterMs)})"
-        binding.textConnStatus.text = "Latency test complete."
+            getString(
+                R.string.client_latency_result,
+                fmt1(stats.avgMs),
+                fmt1(stats.minMs),
+                fmt1(stats.maxMs),
+                fmt1(stats.jitterMs),
+            )
+        binding.textConnStatus.text = getString(R.string.client_latency_complete)
     }
 
     private suspend fun doThroughput(endpoint: String, isDownload: Boolean) {
         val duration = selectedDuration()
-        val direction = if (isDownload) "Download" else "Upload"
+        val direction = if (isDownload) getString(R.string.client_download) else getString(R.string.client_upload)
         val ticks = mutableListOf<Double>()
         val rssiStart = currentSignal?.rssiDbm
 
         binding.chart.reset(duration * 5)
-        binding.textConnStatus.text = "$direction test running... (${duration}s)"
+        binding.textConnStatus.text = getString(R.string.client_test_running, direction, duration)
         binding.textStats.text = ""
 
         val onTick = { mbps: Double, _: Long, elapsed: Double ->
@@ -513,7 +525,7 @@ class ClientActivity : AppCompatActivity() {
             runOnUiThread {
                 binding.chart.addSample(mbps.toFloat())
                 binding.textStats.text =
-                    "$direction  ${fmt1(elapsed)} / $duration s   current ${fmt1(mbps)} Mbps"
+                    getString(R.string.client_stats_running, direction, fmt1(elapsed), duration, fmt1(mbps))
             }
         }
 
@@ -547,8 +559,8 @@ class ClientActivity : AppCompatActivity() {
         renderRecords()
 
         binding.textStats.text =
-            "$direction complete: avg ${fmt1(avg)}  p10 ${fmt1(p10)}  max ${fmt1(maxV)} Mbps"
-        binding.textConnStatus.text = "$direction test complete."
+            getString(R.string.client_test_complete_stats, direction, fmt1(avg), fmt1(p10), fmt1(maxV))
+        binding.textConnStatus.text = getString(R.string.client_test_complete, direction)
         if (isDownload) renderAssessment(avg, p10)
     }
 
@@ -559,7 +571,7 @@ class ClientActivity : AppCompatActivity() {
     }
 
     private fun renderAssessment(avg: Double, p10: Double) {
-        val items = CapabilityAssessor.assess(avg, p10, lastPing?.avgMs)
+        val items = CapabilityAssessor.assess(this, avg, p10, lastPing?.avgMs)
         binding.textAssessment.text = items.joinToString("\n") {
             (if (it.ok) "OK " else "NO ") + it.name + "\n      " + it.note
         }
@@ -567,8 +579,8 @@ class ClientActivity : AppCompatActivity() {
 
     private fun renderRecords() {
         binding.textRecords.text =
-            if (records.isEmpty()) "No records yet."
-            else records.joinToString("\n") { it.summaryLine() }
+            if (records.isEmpty()) getString(R.string.client_no_records)
+            else records.joinToString("\n") { it.summaryLine(this) }
         binding.buttonExport.isEnabled = records.isNotEmpty()
     }
 
@@ -581,7 +593,7 @@ class ClientActivity : AppCompatActivity() {
             putExtra(Intent.EXTRA_SUBJECT, "LocalConnect V3 speed records")
             putExtra(Intent.EXTRA_TEXT, csv)
         }
-        startActivity(Intent.createChooser(intent, "Export CSV"))
+        startActivity(Intent.createChooser(intent, getString(R.string.export_csv_title)))
     }
 
     private fun selectedMode(): TransportMode =

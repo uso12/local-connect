@@ -14,7 +14,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="客户端模式"
+            android:text="@string/client_title"
             android:textSize="24sp"
             android:textStyle="bold" />
 
@@ -34,7 +34,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="1 · 连接主机"
+                    android:text="@string/client_section_connect"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -49,13 +49,13 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="Wi-Fi Direct (no router)" />
+                        android:text="@string/transport_wifi_direct" />
 
                     <RadioButton
                         android:id="@+id/radioGoogleNearby"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Google Nearby (GMS)" />
+                        android:text="@string/transport_nearby" />
                 </RadioGroup>
 
                 <LinearLayout
@@ -69,7 +69,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:hint="主机 IP（可自动发现）"
+                        android:hint="@string/client_host_ip_hint"
                         android:importantForAutofill="no"
                         android:inputType="text"
                         android:textSize="15sp" />
@@ -79,7 +79,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
-                        android:text="自动发现"
+                        android:text="@string/client_discover"
                         style="@style/Widget.Material3.Button.TonalButton" />
                 </LinearLayout>
 
@@ -88,7 +88,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="🔍 扫描附近的人（BLE）" />
+                    android:text="@string/client_scan_nearby" />
 
                 <LinearLayout
                     android:id="@+id/listNearby"
@@ -101,21 +101,21 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="备用说明：V4 已移除固定凭据"
+                    android:text="@string/client_fallback"
                     style="@style/Widget.Material3.Button.OutlinedButton" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/buttonChat"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="💬 进入聊天（需先连上主机）" />
+                    android:text="@string/client_chat" />
 
                 <TextView
                     android:id="@+id/textConnStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="未连接——先连上主机的热点，再点自动发现"
+                    android:text="@string/client_status_initial"
                     android:textColor="#94A3B8"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -137,7 +137,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="2 · 当前 WiFi 信号（每秒刷新）"
+                    android:text="@string/client_section_signal"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -187,7 +187,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="强度"
+                            android:text="@string/client_strength"
                             android:textColor="#94A3B8"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -210,7 +210,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="协商速率"
+                            android:text="@string/client_link_speed"
                             android:textColor="#94A3B8"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -233,7 +233,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="频段"
+                            android:text="@string/client_band"
                             android:textColor="#94A3B8"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -257,7 +257,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="3 · 运行测试"
+                    android:text="@string/client_section_test"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -291,7 +291,7 @@
                     android:id="@+id/editNote"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="实验备注：距离 / 遮挡（如：5米+一堵墙）"
+                    android:hint="@string/client_note_hint"
                     android:importantForAutofill="no"
                     android:inputType="text"
                     android:textSize="14sp" />
@@ -307,7 +307,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="延迟"
+                        android:text="@string/client_ping"
                         style="@style/Widget.Material3.Button.OutlinedButton" />
 
                     <com.google.android.material.button.MaterialButton
@@ -316,7 +316,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
-                        android:text="下载"
+                        android:text="@string/client_download"
                         style="@style/Widget.Material3.Button.OutlinedButton" />
 
                     <com.google.android.material.button.MaterialButton
@@ -325,7 +325,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
-                        android:text="上传"
+                        android:text="@string/client_upload"
                         style="@style/Widget.Material3.Button.OutlinedButton" />
 
                     <com.google.android.material.button.MaterialButton
@@ -334,7 +334,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
-                        android:text="完整" />
+                        android:text="@string/client_full" />
                 </LinearLayout>
 
                 <TextView
@@ -378,7 +378,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="4 · 能力评估（基于最近一次下载测试）"
+                    android:text="@string/client_section_assessment"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -388,7 +388,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="3dp"
-                    android:text="先跑一次「延迟 + 下载」测试，这里会给出该信号强度下可支撑的功能清单"
+                    android:text="@string/client_assessment_empty"
                     android:textColor="#475569"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -411,7 +411,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="5 · 实验记录"
+                    android:text="@string/client_section_records"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -421,7 +421,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:fontFamily="monospace"
-                    android:text="暂无记录"
+                    android:text="@string/client_no_records"
                     android:textSize="11sp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -430,7 +430,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:enabled="false"
-                    android:text="导出 CSV（分享）"
+                    android:text="@string/client_export"
                     style="@style/Widget.Material3.Button.TonalButton" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

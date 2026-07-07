@@ -14,6 +14,7 @@ import android.bluetooth.le.AdvertiseSettings
 import android.bluetooth.le.BluetoothLeAdvertiser
 import android.content.Context
 import android.os.ParcelUuid
+import com.localconnect.speedtest.R
 import org.json.JSONObject
 import java.security.KeyPair
 import java.util.concurrent.ConcurrentHashMap
@@ -57,7 +58,7 @@ class BleHostAdvertiser(
         stop()
         val adapter = btManager.adapter
         if (adapter == null || !adapter.isEnabled) {
-            onLog("蓝牙未开启——打开蓝牙后重按 Start，客户端才能在\"附近的人\"里看到你")
+            onLog(context.getString(R.string.ble_bluetooth_off_advertise))
             return
         }
         credentialsJson = JSONObject().apply {
@@ -73,7 +74,7 @@ class BleHostAdvertiser(
         keyPair = BleCrypto.newKeyPair()
         sessionKeys.clear()
         profileOffsets.clear()
-        onLog("BLE 载荷就绪：资料预览 ${profileJson.size}B / 凭据 ${credentialsJson.size}B")
+        onLog(context.getString(R.string.ble_payload_ready, profileJson.size, credentialsJson.size))
 
         try {
             gattServer = btManager.openGattServer(context.applicationContext, gattCallback)
@@ -134,7 +135,7 @@ class BleHostAdvertiser(
 
             val leAdvertiser = adapter.bluetoothLeAdvertiser
             if (leAdvertiser == null) {
-                onLog("此设备不支持 BLE 外围广播——客户端无法通过\"附近的人\"发现你")
+                onLog(context.getString(R.string.ble_peripheral_unsupported))
                 return
             }
             advertiser = leAdvertiser
@@ -152,17 +153,17 @@ class BleHostAdvertiser(
                 .build()
             val cb = object : AdvertiseCallback() {
                 override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
-                    onLog("BLE 广播中：附近的客户端可在\"扫描附近的人\"里看到你")
+                    onLog(context.getString(R.string.ble_advertising))
                 }
 
                 override fun onStartFailure(errorCode: Int) {
-                    onLog("BLE 广播启动失败 (code $errorCode)")
+                    onLog(context.getString(R.string.ble_advertise_failed, errorCode))
                 }
             }
             advertiseCallback = cb
             leAdvertiser.startAdvertising(settings, data, scanResponse, cb)
         } catch (e: SecurityException) {
-            onLog("蓝牙权限缺失，无法广播: ${e.message}")
+            onLog(context.getString(R.string.ble_advertise_permission_missing, e.message ?: e.javaClass.simpleName))
         }
     }
 
@@ -232,13 +233,13 @@ class BleHostAdvertiser(
                 gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
                 if (offset == 0) {
                     val what = when (characteristic.uuid) {
-                        BleConstants.PROFILE_CHAR_UUID -> "资料"
-                        BleConstants.PROFILE_CHUNK_CHAR_UUID -> "资料分片"
-                        BleConstants.HOST_KEY_CHAR_UUID -> "主机公钥"
-                        BleConstants.SECURE_CRED_CHAR_UUID -> "加密凭据"
-                        else -> "兼容响应"
+                        BleConstants.PROFILE_CHAR_UUID -> context.getString(R.string.ble_kind_profile)
+                        BleConstants.PROFILE_CHUNK_CHAR_UUID -> context.getString(R.string.ble_kind_profile_chunk)
+                        BleConstants.HOST_KEY_CHAR_UUID -> context.getString(R.string.ble_kind_host_key)
+                        BleConstants.SECURE_CRED_CHAR_UUID -> context.getString(R.string.ble_kind_secure_cred)
+                        else -> context.getString(R.string.ble_kind_legacy)
                     }
-                    onLog("BLE 发送$what（${source.size}B）给 ${device.address}")
+                    onLog(context.getString(R.string.ble_sent_payload, what, source.size, device.address))
                 }
             } catch (_: SecurityException) {
             }
@@ -281,11 +282,17 @@ class BleHostAdvertiser(
                 else {
                     val aesKey = BleCrypto.deriveAesKey(local, value)
                     sessionKeys[device.address] = aesKey
-                    onLog("BLE 配对确认码 ${BleCrypto.pairingCode(aesKey)}（${device.address}）")
+                    onLog(
+                        context.getString(
+                            R.string.ble_pairing_code_host,
+                            BleCrypto.pairingCode(aesKey),
+                            device.address,
+                        ),
+                    )
                     true
                 }
             } catch (e: Exception) {
-                onLog("BLE ECDH 失败：${e.message ?: e.javaClass.simpleName}")
+                onLog(context.getString(R.string.ble_ecdh_failed, e.message ?: e.javaClass.simpleName))
                 false
             }
             if (responseNeeded) {

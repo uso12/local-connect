@@ -7,13 +7,13 @@ import android.os.Bundle
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import com.localconnect.speedtest.databinding.ActivityProfileBinding
+import com.localconnect.speedtest.i18n.LocalizedActivity
 import com.localconnect.speedtest.model.ProfileStore
 import com.localconnect.speedtest.model.UserProfile
 import java.io.ByteArrayOutputStream
 
-class ProfileActivity : AppCompatActivity() {
+class ProfileActivity : LocalizedActivity() {
 
     private lateinit var binding: ActivityProfileBinding
     private var avatarB64: String = ""
@@ -23,7 +23,7 @@ class ProfileActivity : AppCompatActivity() {
             if (uri == null) return@registerForActivityResult
             val encoded = encodeAvatar(uri)
             if (encoded == null) {
-                Toast.makeText(this, "照片读取失败，换一张试试", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.profile_photo_failed, Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
             avatarB64 = encoded
@@ -95,7 +95,7 @@ class ProfileActivity : AppCompatActivity() {
     private fun save() {
         val name = binding.editName.text.toString().trim()
         if (name.isEmpty()) {
-            Toast.makeText(this, "昵称不能为空", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.profile_name_required, Toast.LENGTH_SHORT).show()
             return
         }
         val gender = when (binding.radioGroupGender.checkedRadioButtonId) {
@@ -112,7 +112,7 @@ class ProfileActivity : AppCompatActivity() {
             interests = binding.editInterests.text.toString().trim(),
             avatarB64 = avatarB64,
         ))
-        Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.profile_saved, Toast.LENGTH_SHORT).show()
         finish()
     }
 }

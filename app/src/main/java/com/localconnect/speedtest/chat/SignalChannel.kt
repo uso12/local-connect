@@ -1,5 +1,7 @@
 package com.localconnect.speedtest.chat
 
+import android.content.Context
+import com.localconnect.speedtest.R
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -21,6 +23,7 @@ import kotlin.concurrent.thread
  *  - 资料通过 provider 动态读取，用户改完资料后重连即生效
  */
 class SignalChannel(
+    private val context: Context,
     private val isHost: Boolean,
     private val hostIp: String?,
     private val profileProvider: () -> String,
@@ -70,7 +73,7 @@ class SignalChannel(
             if (writeLine(MSG_ENTER)) {
                 pendingEnter = false
             } else {
-                listener.onLog("信令通道还没连上——已排队，连上后自动通知对方")
+                listener.onLog(context.getString(R.string.signal_queued))
             }
         }
     }
@@ -92,7 +95,7 @@ class SignalChannel(
         val server = try {
             ServerSocket(PORT).also { serverSocket = it }
         } catch (e: Exception) {
-            listener.onLog("信令端口占用: ${e.message}")
+            listener.onLog(context.getString(R.string.signal_port_in_use, e.message ?: e.javaClass.simpleName))
             return
         }
         while (running) {
@@ -123,7 +126,11 @@ class SignalChannel(
             socket = s
             s.tcpNoDelay = true
             out = s.getOutputStream()
-            listener.onLog(if (isHost) "信令通道已连接（对方已入群）" else "信令通道已连接主机")
+            listener.onLog(
+                context.getString(
+                    if (isHost) R.string.signal_connected_host else R.string.signal_connected_client,
+                ),
+            )
             // 连接建立即交换资料（base64 无换行，单行安全）
             writeLine(MSG_PROFILE + profileProvider())
             // 补发排队中的"进入聊天"信号

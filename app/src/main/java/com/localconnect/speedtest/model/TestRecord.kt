@@ -1,5 +1,7 @@
 package com.localconnect.speedtest.model
 
+import android.content.Context
+import com.localconnect.speedtest.R
 import java.util.Locale
 
 /** 一次吞吐测试的完整记录，用于列表展示与 CSV 导出（配合现实实验：距离/遮挡写进 note）。 */
@@ -17,10 +19,10 @@ data class TestRecord(
     val freqMhz: Int?,
     val note: String,
 ) {
-    fun summaryLine(): String {
+    fun summaryLine(context: Context): String {
         val sb = StringBuilder()
-        sb.append("[$time] $direction ${durationS}s  平均 ${fmt(avgMbps)} / 低谷 ${fmt(p10Mbps)} Mbps")
-        rssiStartDbm?.let { sb.append("  RSSI $it dBm") }
+        sb.append(context.getString(R.string.client_record_line, time, direction, durationS, fmt(avgMbps), fmt(p10Mbps)))
+        rssiStartDbm?.let { sb.append(context.getString(R.string.client_record_rssi, it)) }
         if (note.isNotBlank()) sb.append("  ($note)")
         return sb.toString()
     }

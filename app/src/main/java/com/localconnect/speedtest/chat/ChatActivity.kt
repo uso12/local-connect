@@ -21,11 +21,13 @@ import android.widget.ImageView
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.localconnect.speedtest.R
 import com.localconnect.speedtest.databinding.ActivityChatBinding
+import com.localconnect.speedtest.i18n.LocalizedActivity
+import com.localconnect.speedtest.i18n.localizedGender
 import com.localconnect.speedtest.model.ProfileStore
 import com.localconnect.speedtest.model.UserProfile
 import com.localconnect.speedtest.moderation.ContentModerator
@@ -39,7 +41,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class ChatActivity : AppCompatActivity(), ChatSession.Listener {
+class ChatActivity : LocalizedActivity(), ChatSession.Listener {
 
     private lateinit var binding: ActivityChatBinding
     private lateinit var adapter: MessageAdapter
@@ -71,19 +73,19 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
 
     private val audioPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (!granted) toast("没有录音权限，无法发语音")
+            if (!granted) toast(getString(R.string.chat_no_audio_permission))
         }
 
     private val cameraPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (!granted) toast("没有相机权限，无法视频通话")
+            if (!granted) toast(getString(R.string.chat_no_camera_permission))
         }
 
     private val imagePicker =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri == null) return@registerForActivityResult
             if (session?.isConnected() != true) {
-                toast("还没连上对方，暂时不能发图片")
+                toast(getString(R.string.chat_not_connected_image))
                 return@registerForActivityResult
             }
             val file = File(cacheDir, "image-out-${System.currentTimeMillis()}.jpg")
@@ -103,7 +105,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
                 true
             }.getOrDefault(false)
             if (!ok) {
-                toast("图片处理失败")
+                toast(getString(R.string.chat_image_process_failed))
                 return@registerForActivityResult
             }
             session?.sendImage(file)
@@ -121,16 +123,20 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
                     file.outputStream().use { input.copyTo(it) }
                 }
             } catch (e: Exception) {
-                toast("读取视频失败: ${e.message}")
+                toast(getString(R.string.chat_read_video_failed, e.message ?: e.javaClass.simpleName))
                 return@registerForActivityResult
             }
             sendVideoFile(file)
         }
 
     private fun sendVideoFile(file: File) {
-        val label = "📹 视频消息 (${"%.1f".format(Locale.US, file.length() / 1024.0 / 1024.0)} MB)"
+        val label = getString(
+            R.string.chat_video_message,
+            "%.1f".format(Locale.US, file.length() / 1024.0 / 1024.0),
+        )
         addMessage(ChatMessage(
-            ChatMessage.DIR_OUT, ChatProtocol.TYPE_VIDEO, "$label · 发送中 0%", file, 0, now(),
+            ChatMessage.DIR_OUT, ChatProtocol.TYPE_VIDEO,
+            "$label · ${getString(R.string.chat_sending_progress, 0)}", file, 0, now(),
         ))
         val index = messages.size - 1
         var lastPct = -1
@@ -141,7 +147,9 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
                 if (pct >= lastPct + 5) {
                     lastPct = pct
                     runOnUiThread {
-                        messages[index] = messages[index].copy(text = "$label · 发送中 $pct%")
+                        messages[index] = messages[index].copy(
+                            text = "$label · ${getString(R.string.chat_sending_progress, pct)}",
+                        )
                         adapter.notifyItemChanged(index)
                     }
                 }
@@ -149,7 +157,9 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             onDone = { ok, error ->
                 runOnUiThread {
                     messages[index] = messages[index].copy(
-                        text = if (ok) label else "$label · ❌ 发送失败: ${error ?: "未知原因"}",
+                        text = if (ok) label else "$label · ${
+                            getString(R.string.chat_send_failed, error ?: getString(R.string.unknown_reason))
+                        }",
                     )
                     adapter.notifyItemChanged(index)
                 }
@@ -165,7 +175,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
 
         myProfile = ProfileStore.load(this)
         if (!myProfile.isComplete()) {
-            toast("请先在首页填写「我的主页」再进入聊天")
+            toast(getString(R.string.chat_profile_required))
             finish()
             return
         }
@@ -181,7 +191,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         binding.buttonVideoCall.setOnClickListener { toggleVideoCall() }
         binding.switchStrictMode.setOnCheckedChangeListener { _, checked ->
             KeywordModerator.strictMode = checked
-            addMessage(systemMessage(if (checked) "严格模式已开启" else "严格模式已放宽"))
+            addMessage(systemMessage(getString(if (checked) R.string.chat_strict_on else R.string.chat_strict_off)))
         }
         KeywordModerator.strictMode = binding.switchStrictMode.isChecked
         setupVoiceButton()
@@ -196,7 +206,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         val isHost = intent.getStringExtra(EXTRA_MODE) == "host"
         val hostIp = intent.getStringExtra(EXTRA_HOST_IP)
         peerIp = hostIp
-        session = ChatSession(isHost, hostIp, cacheDir, this).also { it.start() }
+        session = ChatSession(this, isHost, hostIp, cacheDir, this).also { it.start() }
     }
 
     override fun onDestroy() {
@@ -217,7 +227,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         lifecycleScope.launch {
             when (moderator.analyzeText(text)) {
                 ContentModerator.Verdict.BLOCK -> {
-                    addMessage(systemMessage("这条消息命中拦截规则，未发送"))
+                    addMessage(systemMessage(getString(R.string.chat_blocked_outgoing)))
                 }
 
                 ContentModerator.Verdict.SUSPICIOUS -> {
@@ -242,7 +252,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
 
     private fun pickImage() {
         if (session?.isConnected() != true) {
-            toast("还没连上对方——等顶部状态变成\"已连接\"再发图片")
+            toast(getString(R.string.chat_need_connected_image))
             return
         }
         imagePicker.launch("image/*")
@@ -250,7 +260,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
 
     private fun captureVideo() {
         if (session?.isConnected() != true) {
-            toast("还没连上对方——等顶部状态变成\"已连接\"再发视频")
+            toast(getString(R.string.chat_need_connected_video))
             return
         }
         val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE).apply {
@@ -260,7 +270,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         try {
             videoCaptureLauncher.launch(intent)
         } catch (_: Exception) {
-            toast("没有可用的相机应用")
+            toast(getString(R.string.chat_no_camera_app))
         }
     }
 
@@ -270,16 +280,16 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             return
         }
         if (session?.isConnected() != true) {
-            toast("先等聊天连接建立，再发起实时语音")
+            toast(getString(R.string.chat_wait_connection_audio))
             return
         }
         if (peerIp.isNullOrBlank()) {
-            toast("还没有拿到对方地址，稍等一秒再试")
+            toast(getString(R.string.chat_no_peer_retry))
             return
         }
         session?.sendCallSignal(ChatProtocol.CALL_INVITE_AUDIO)
-        binding.textChatStatus.text = "已发起实时语音邀请"
-        addMessage(systemMessage("已发起实时语音邀请"))
+        binding.textChatStatus.text = getString(R.string.chat_audio_invited)
+        addMessage(systemMessage(getString(R.string.chat_audio_invited)))
     }
 
     private fun toggleVideoCall() {
@@ -288,7 +298,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             return
         }
         if (session?.isConnected() != true) {
-            toast("先等聊天连接建立，再发起视频通话")
+            toast(getString(R.string.chat_wait_connection_video))
             return
         }
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -296,18 +306,18 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             return
         }
         if (peerIp.isNullOrBlank()) {
-            toast("还没有拿到对方地址，稍等一秒再试")
+            toast(getString(R.string.chat_no_peer_retry))
             return
         }
         session?.sendCallSignal(ChatProtocol.CALL_INVITE_VIDEO)
-        binding.textChatStatus.text = "已发起视频通话邀请"
-        addMessage(systemMessage("已发起视频通话邀请"))
+        binding.textChatStatus.text = getString(R.string.chat_video_invited)
+        addMessage(systemMessage(getString(R.string.chat_video_invited)))
     }
 
     private fun acceptAudioCall() {
         val ip = peerIp
         if (ip.isNullOrBlank()) {
-            toast("还没有拿到对方地址，无法开始通话")
+            toast(getString(R.string.chat_no_peer_call))
             session?.sendCallSignal(ChatProtocol.CALL_REJECT)
             return
         }
@@ -320,15 +330,16 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         val call = RealtimeAudioCall(this, ip) { msg ->
             runOnUiThread {
                 binding.textChatStatus.text = msg
-                binding.buttonAudioCall.text = if (msg.contains("通话中")) "结束语音" else "实时语音"
+                binding.buttonAudioCall.text =
+                    getString(if (inAudioCall) R.string.chat_end_audio else R.string.chat_audio_call)
             }
         }
         val ok = call.start()
         if (ok) {
             audioCall = call
             inAudioCall = true
-            binding.buttonAudioCall.text = "结束语音"
-            addMessage(systemMessage("实时语音已开始"))
+            binding.buttonAudioCall.text = getString(R.string.chat_end_audio)
+            addMessage(systemMessage(getString(R.string.chat_audio_started)))
         }
         return ok
     }
@@ -339,14 +350,14 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         audioCall?.stop()
         audioCall = null
         inAudioCall = false
-        binding.buttonAudioCall.text = "实时语音"
-        if (wasRunning) addMessage(systemMessage("实时语音已结束"))
+        binding.buttonAudioCall.text = getString(R.string.chat_audio_call)
+        if (wasRunning) addMessage(systemMessage(getString(R.string.chat_audio_ended)))
     }
 
     private fun acceptVideoCall() {
         val ip = peerIp
         if (ip.isNullOrBlank()) {
-            toast("还没有拿到对方地址，无法开始视频")
+            toast(getString(R.string.chat_no_peer_video))
             session?.sendCallSignal(ChatProtocol.CALL_REJECT)
             return
         }
@@ -371,7 +382,8 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             onState = { msg ->
                 runOnUiThread {
                     binding.textChatStatus.text = msg
-                    binding.buttonVideoCall.text = if (msg.contains("视频通话中")) "结束视频" else "视频通话"
+                    binding.buttonVideoCall.text =
+                        getString(if (inVideoCall) R.string.chat_end_video else R.string.chat_video_call)
                 }
             },
         )
@@ -379,8 +391,8 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         if (ok) {
             videoCall = call
             inVideoCall = true
-            binding.buttonVideoCall.text = "结束视频"
-            addMessage(systemMessage("实时视频已开始"))
+            binding.buttonVideoCall.text = getString(R.string.chat_end_video)
+            addMessage(systemMessage(getString(R.string.chat_video_started)))
         }
         return ok
     }
@@ -391,8 +403,8 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         videoCall?.stop()
         videoCall = null
         inVideoCall = false
-        binding.buttonVideoCall.text = "视频通话"
-        if (wasRunning) addMessage(systemMessage("实时视频已结束"))
+        binding.buttonVideoCall.text = getString(R.string.chat_video_call)
+        if (wasRunning) addMessage(systemMessage(getString(R.string.chat_video_ended)))
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -432,9 +444,9 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             recordMaxAmplitude = 0
             runCatching { r.maxAmplitude } // 首次调用会复位计数
             ampHandler.postDelayed(ampPoll, 200)
-            binding.buttonVoice.text = "松开发送"
+            binding.buttonVoice.text = getString(R.string.chat_release_to_send)
         } catch (e: Exception) {
-            toast("录音启动失败: ${e.message}")
+            toast(getString(R.string.chat_record_failed, e.message ?: e.javaClass.simpleName))
             recorder = null
         }
     }
@@ -444,7 +456,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         recorder = null
         ampHandler.removeCallbacks(ampPoll)
         runCatching { recordMaxAmplitude = maxOf(recordMaxAmplitude, r.maxAmplitude) }
-        binding.buttonVoice.text = "🎤 按住"
+        binding.buttonVoice.text = getString(R.string.chat_hold_to_talk)
         val duration = (System.currentTimeMillis() - recordStartMs).toInt()
         try {
             r.stop()
@@ -457,19 +469,19 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         val file = recordFile ?: return
         if (!send || duration < 600) {
             file.delete()
-            if (send) toast("说话时间太短")
+            if (send) toast(getString(R.string.chat_too_short))
             return
         }
         // 静音检测：全程振幅都低于阈值 → 视为没有语音输入，不发送
         if (recordMaxAmplitude < SILENCE_AMPLITUDE) {
             file.delete()
-            toast("没有检测到说话声，已取消发送")
+            toast(getString(R.string.chat_no_voice_detected))
             return
         }
         session?.sendVoice(file, duration)
         addMessage(ChatMessage(
             ChatMessage.DIR_OUT, ChatProtocol.TYPE_VOICE,
-            "🎤 语音消息 ${duration / 1000}″", file, duration, now(),
+            getString(R.string.chat_voice_message, duration / 1000), file, duration, now(),
         ))
     }
 
@@ -551,8 +563,8 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
     override fun onConnected() {
         session?.sendProfile(myProfile)
         runOnUiThread {
-            binding.textChatStatus.text = "✅ 已连接，等待对方资料…"
-            addMessage(systemMessage("✅ 对方已进入，连接建立 · 消息经端侧审查管线（规则词表模式）"))
+            binding.textChatStatus.text = getString(R.string.chat_connected_wait_profile)
+            addMessage(systemMessage(getString(R.string.chat_connected_pipeline)))
         }
     }
 
@@ -570,10 +582,10 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             binding.textPeerEmoji.text = profile.emoji
             binding.textPeerName.text =
                 if (profile.age > 0) "${profile.name} · ${profile.age}" else profile.name
-            binding.textPeerMeta.text = listOf(profile.gender, profile.interests)
+            binding.textPeerMeta.text = listOf(localizedGender(profile.gender), profile.interests)
                 .filter { it.isNotBlank() }.joinToString(" · ")
-            binding.textPeerBio.text = profile.bio.ifBlank { "这个人很神秘，什么都没写" }
-            binding.textChatStatus.text = "已连接"
+            binding.textPeerBio.text = profile.bio.ifBlank { getString(R.string.chat_mystery_bio) }
+            binding.textChatStatus.text = getString(R.string.chat_connected)
         }
     }
 
@@ -581,7 +593,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         lifecycleScope.launch {
             when (moderator.analyzeText(text)) {
                 ContentModerator.Verdict.BLOCK ->
-                    addMessage(systemMessage("已拦截一条疑似骚扰消息"))
+                    addMessage(systemMessage(getString(R.string.chat_blocked_harassment)))
 
                 ContentModerator.Verdict.SUSPICIOUS ->
                     addMessage(ChatMessage(
@@ -601,13 +613,13 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
         lifecycleScope.launch {
             val verdict = withContext(Dispatchers.IO) { moderator.analyzeAudio(file.readBytes()) }
             if (verdict == ContentModerator.Verdict.BLOCK) {
-                addMessage(systemMessage("已拦截一条疑似敏感语音消息"))
+                addMessage(systemMessage(getString(R.string.chat_blocked_audio)))
                 return@launch
             }
             addMessage(ChatMessage(
                 ChatMessage.DIR_IN, ChatProtocol.TYPE_VOICE,
                 (if (verdict == ContentModerator.Verdict.SUSPICIOUS) "⚠️ " else "") +
-                    "🎤 语音消息 ${durationMs / 1000}\" · 点击播放",
+                    getString(R.string.chat_voice_click_play, durationMs / 1000),
                 file,
                 durationMs,
                 now(),
@@ -620,19 +632,19 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             val verdict = withContext(Dispatchers.IO) { analyzeVideoFrames(file) }
             val sizeMb = file.length() / 1024.0 / 1024.0
             if (verdict == ContentModerator.Verdict.BLOCK) {
-                addMessage(systemMessage("已拦截一条疑似敏感视频消息"))
+                addMessage(systemMessage(getString(R.string.chat_blocked_video)))
                 return@launch
             }
             addMessage(ChatMessage(
                 ChatMessage.DIR_IN, ChatProtocol.TYPE_VIDEO,
                 (if (verdict == ContentModerator.Verdict.SUSPICIOUS) "⚠️ " else "") +
-                    "📹 视频消息 (${"%.1f".format(Locale.US, sizeMb)} MB) · 点击播放",
+                    getString(R.string.chat_video_click_play, "%.1f".format(Locale.US, sizeMb)),
                 file,
                 0,
                 now(),
             ))
             if (verdict == ContentModerator.Verdict.SUSPICIOUS) {
-                addMessage(systemMessage("视频抽帧命中敏感风险，播放前请确认"))
+                addMessage(systemMessage(getString(R.string.chat_video_frame_warning)))
             }
         }
     }
@@ -647,7 +659,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             addMessage(ChatMessage(
                 ChatMessage.DIR_IN, ChatProtocol.TYPE_IMAGE, "", file, 0, now(), blurred = blurred,
             ))
-            if (blurred) addMessage(systemMessage("已对一张疑似敏感图片打码，点击图片可查看原图"))
+            if (blurred) addMessage(systemMessage(getString(R.string.chat_image_blurred)))
         }
     }
 
@@ -656,24 +668,24 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
             when (signal) {
                 ChatProtocol.CALL_INVITE_AUDIO -> {
                     MaterialAlertDialogBuilder(this)
-                        .setTitle("实时语音邀请")
-                        .setMessage("对方想和你实时语音通话")
-                        .setPositiveButton("接听") { _, _ -> acceptAudioCall() }
-                        .setNegativeButton("拒绝") { _, _ ->
+                        .setTitle(R.string.chat_audio_invite_title)
+                        .setMessage(R.string.chat_audio_invite_message)
+                        .setPositiveButton(R.string.chat_answer) { _, _ -> acceptAudioCall() }
+                        .setNegativeButton(R.string.chat_reject) { _, _ ->
                             session?.sendCallSignal(ChatProtocol.CALL_REJECT)
-                            addMessage(systemMessage("已拒绝实时语音邀请"))
+                            addMessage(systemMessage(getString(R.string.chat_audio_rejected)))
                         }
                         .show()
                 }
 
                 ChatProtocol.CALL_INVITE_VIDEO -> {
                     MaterialAlertDialogBuilder(this)
-                        .setTitle("视频通话邀请")
-                        .setMessage("对方想和你视频通话")
-                        .setPositiveButton("接听") { _, _ -> acceptVideoCall() }
-                        .setNegativeButton("拒绝") { _, _ ->
+                        .setTitle(R.string.chat_video_invite_title)
+                        .setMessage(R.string.chat_video_invite_message)
+                        .setPositiveButton(R.string.chat_answer) { _, _ -> acceptVideoCall() }
+                        .setNegativeButton(R.string.chat_reject) { _, _ ->
                             session?.sendCallSignal(ChatProtocol.CALL_REJECT)
-                            addMessage(systemMessage("已拒绝视频通话邀请"))
+                            addMessage(systemMessage(getString(R.string.chat_video_rejected)))
                         }
                         .show()
                 }
@@ -681,7 +693,7 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
                 ChatProtocol.CALL_ACCEPT_AUDIO -> {
                     val ip = peerIp
                     if (ip.isNullOrBlank()) {
-                        toast("还没有拿到对方地址，无法开始通话")
+                        toast(getString(R.string.chat_no_peer_call))
                     } else {
                         startAudioCall(ip)
                     }
@@ -690,15 +702,15 @@ class ChatActivity : AppCompatActivity(), ChatSession.Listener {
                 ChatProtocol.CALL_ACCEPT_VIDEO -> {
                     val ip = peerIp
                     if (ip.isNullOrBlank()) {
-                        toast("还没有拿到对方地址，无法开始视频")
+                        toast(getString(R.string.chat_no_peer_video))
                     } else {
                         startVideoCall(ip)
                     }
                 }
 
                 ChatProtocol.CALL_REJECT -> {
-                    addMessage(systemMessage("对方暂时没有接听"))
-                    binding.textChatStatus.text = "已连接"
+                    addMessage(systemMessage(getString(R.string.chat_peer_rejected)))
+                    binding.textChatStatus.text = getString(R.string.chat_connected)
                 }
 
                 ChatProtocol.CALL_BYE -> {

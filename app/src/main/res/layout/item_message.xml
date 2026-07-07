@@ -14,7 +14,7 @@
         android:layout_marginBottom="2dp"
         android:adjustViewBounds="true"
         android:background="@drawable/bg_bubble"
-        android:contentDescription="图片消息"
+        android:contentDescription="@string/chat_image_desc"
         android:maxWidth="240dp"
         android:maxHeight="300dp"
         android:visibility="gone" />

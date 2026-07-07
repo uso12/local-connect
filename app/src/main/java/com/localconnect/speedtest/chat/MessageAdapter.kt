@@ -72,14 +72,14 @@ class MessageAdapter(
                 bubble.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#7C4DFF"))
                 bubble.setTextColor(Color.WHITE)
                 bubble.textSize = 15f
-                bubble.text = mediaLabel(msg)
+                bubble.text = mediaLabel(holder.itemView.context, msg)
             }
 
             ChatMessage.DIR_IN -> {
                 bubble.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#3A3F4B"))
                 bubble.setTextColor(Color.WHITE)
                 bubble.textSize = 15f
-                bubble.text = mediaLabel(msg)
+                bubble.text = mediaLabel(holder.itemView.context, msg)
             }
 
             else -> {
@@ -91,9 +91,9 @@ class MessageAdapter(
         }
     }
 
-    private fun mediaLabel(msg: ChatMessage): String {
+    private fun mediaLabel(context: android.content.Context, msg: ChatMessage): String {
         val body = if (msg.type == ChatProtocol.TYPE_IMAGE && msg.blurred) {
-            "⚠️ 敏感图片已打码 · 点击查看"
+            context.getString(R.string.chat_blurred_image_label)
         } else {
             msg.text
         }

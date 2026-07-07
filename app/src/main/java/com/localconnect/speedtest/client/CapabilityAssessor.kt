@@ -1,5 +1,7 @@
 package com.localconnect.speedtest.client
 
+import android.content.Context
+import com.localconnect.speedtest.R
 import java.util.Locale
 
 /**
@@ -15,57 +17,61 @@ object CapabilityAssessor {
         val note: String,
     )
 
-    fun assess(avgMbps: Double, floorMbps: Double, rttMs: Double?): List<Item> {
+    fun assess(context: Context, avgMbps: Double, floorMbps: Double, rttMs: Double?): List<Item> {
         val rtt = rttMs ?: Double.MAX_VALUE
         fun transferSec(mb: Double): Double =
             if (avgMbps > 0.01) mb * 8 / avgMbps else Double.MAX_VALUE
 
-        val rttNote = if (rttMs == null) "（未测延迟，先跑一次延迟测试）" else "RTT ${fmt(rtt)}ms"
+        val rttNote = if (rttMs == null) {
+            context.getString(R.string.cap_rtt_missing)
+        } else {
+            context.getString(R.string.cap_rtt_value, fmt(rtt))
+        }
 
         return listOf(
             Item(
-                "文字消息",
+                context.getString(R.string.cap_text_messages),
                 floorMbps >= 0.05,
-                "需要 ≥0.05 Mbps，几乎任何可连通的信号都满足"
+                context.getString(R.string.cap_text_messages_note)
             ),
             Item(
-                "实时语音通话",
+                context.getString(R.string.cap_live_voice),
                 floorMbps >= 0.15 && rtt < 300,
-                "需要低谷 ≥0.15 Mbps 且 RTT<300ms，$rttNote"
+                context.getString(R.string.cap_live_voice_note, rttNote)
             ),
             Item(
-                "图片传输",
+                context.getString(R.string.cap_image_transfer),
                 transferSec(5.0) <= 10,
-                "5MB 照片约需 ${fmtSec(transferSec(5.0))}"
+                context.getString(R.string.cap_image_transfer_note, fmtSec(context, transferSec(5.0)))
             ),
             Item(
-                "720p 实时视频通话",
+                context.getString(R.string.cap_video_720p),
                 floorMbps >= 2.5 && rtt < 400,
-                "需要低谷 ≥2.5 Mbps 且 RTT<400ms"
+                context.getString(R.string.cap_video_720p_note)
             ),
             Item(
-                "1080p 实时视频通话",
+                context.getString(R.string.cap_video_1080p),
                 floorMbps >= 6.0 && rtt < 400,
-                "需要低谷 ≥6 Mbps"
+                context.getString(R.string.cap_video_1080p_note)
             ),
             Item(
-                "短视频文件传输",
+                context.getString(R.string.cap_short_video),
                 transferSec(50.0) <= 30,
-                "50MB 视频约需 ${fmtSec(transferSec(50.0))}"
+                context.getString(R.string.cap_short_video_note, fmtSec(context, transferSec(50.0)))
             ),
             Item(
-                "AI 多模态素材同步（预留）",
+                context.getString(R.string.cap_ai_sync),
                 transferSec(10.0) <= 15,
-                "10MB 样本包约需 ${fmtSec(transferSec(10.0))}"
+                context.getString(R.string.cap_ai_sync_note, fmtSec(context, transferSec(10.0)))
             ),
         )
     }
 
-    fun fmtSec(s: Double): String = when {
+    fun fmtSec(context: Context, s: Double): String = when {
         s == Double.MAX_VALUE -> "∞"
-        s < 1 -> "<1 秒"
-        s < 60 -> String.format(Locale.US, "%.1f 秒", s)
-        else -> String.format(Locale.US, "%d 分 %d 秒", (s / 60).toInt(), (s % 60).toInt())
+        s < 1 -> context.getString(R.string.cap_less_than_one_sec)
+        s < 60 -> context.getString(R.string.cap_seconds, String.format(Locale.US, "%.1f", s))
+        else -> context.getString(R.string.cap_minutes_seconds, (s / 60).toInt(), (s % 60).toInt())
     }
 
     private fun fmt(v: Double) = String.format(Locale.US, "%.0f", v)

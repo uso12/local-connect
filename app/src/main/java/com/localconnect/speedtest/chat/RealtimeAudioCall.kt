@@ -12,6 +12,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
+import com.localconnect.speedtest.R
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
@@ -35,7 +36,7 @@ class RealtimeAudioCall(
     fun start(): Boolean {
         if (running.get()) return true
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            onState("没有录音权限，无法开始实时语音")
+            onState(context.getString(R.string.call_audio_no_permission))
             return false
         }
         return try {
@@ -92,10 +93,10 @@ class RealtimeAudioCall(
             player?.play()
             thread(name = "lc-call-send", isDaemon = true) { sendLoop() }
             thread(name = "lc-call-recv", isDaemon = true) { receiveLoop() }
-            onState("实时语音通话中")
+            onState(context.getString(R.string.call_audio_running))
             true
         } catch (e: Exception) {
-            onState("实时语音启动失败：${e.message ?: e.javaClass.simpleName}")
+            onState(context.getString(R.string.call_audio_start_failed, e.message ?: e.javaClass.simpleName))
             stop()
             false
         }
@@ -111,7 +112,7 @@ class RealtimeAudioCall(
         socket = null
         recorder = null
         player = null
-        onState("实时语音已结束")
+        onState(context.getString(R.string.call_audio_ended))
     }
 
     private fun sendLoop() {

@@ -1,5 +1,7 @@
 package com.localconnect.speedtest.host
 
+import android.content.Context
+import com.localconnect.speedtest.R
 import com.localconnect.speedtest.net.Protocol
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -20,6 +22,7 @@ import kotlin.concurrent.thread
  * 回调均在后台线程触发，UI 层负责切主线程。
  */
 class SpeedTestServer(
+    private val context: Context,
     private val deviceName: String,
     private val onLog: (String) -> Unit,
     private val onSpeed: (Double) -> Unit,
@@ -45,7 +48,7 @@ class SpeedTestServer(
     private fun udpLoop() {
         try {
             val socket = DatagramSocket(Protocol.UDP_DISCOVERY_PORT).also { udpSocket = it }
-            onLog("发现服务已启动 (UDP 端口 ${Protocol.UDP_DISCOVERY_PORT})")
+            onLog(context.getString(R.string.server_discovery_started, Protocol.UDP_DISCOVERY_PORT))
             val buf = ByteArray(256)
             while (running) {
                 val pkt = DatagramPacket(buf, buf.size)
@@ -55,24 +58,24 @@ class SpeedTestServer(
                     val reply =
                         (Protocol.HOST_PREFIX + deviceName + "|" + Protocol.TCP_PORT).toByteArray()
                     socket.send(DatagramPacket(reply, reply.size, pkt.address, pkt.port))
-                    onLog("收到发现请求: ${pkt.address.hostAddress}")
+                    onLog(context.getString(R.string.server_discovery_request, pkt.address.hostAddress))
                 }
             }
         } catch (e: Exception) {
-            if (running) onLog("发现服务异常: ${e.message}")
+            if (running) onLog(context.getString(R.string.server_discovery_error, e.message ?: e.javaClass.simpleName))
         }
     }
 
     private fun tcpLoop() {
         try {
             val server = ServerSocket(Protocol.TCP_PORT).also { tcpSocket = it }
-            onLog("测速服务已启动 (TCP 端口 ${Protocol.TCP_PORT})，等待客户端…")
+            onLog(context.getString(R.string.server_speed_started, Protocol.TCP_PORT))
             while (running) {
                 val client = server.accept()
                 thread(name = "lc-session", isDaemon = true) { handle(client) }
             }
         } catch (e: Exception) {
-            if (running) onLog("测速服务异常: ${e.message}")
+            if (running) onLog(context.getString(R.string.server_speed_error, e.message ?: e.javaClass.simpleName))
         }
     }
 
@@ -84,7 +87,7 @@ class SpeedTestServer(
             val output = DataOutputStream(socket.getOutputStream())
             when (input.readByte()) {
                 Protocol.CMD_PING -> {
-                    onLog("[$peer] 延迟测试")
+                    onLog(context.getString(R.string.server_ping, peer))
                     val buf = ByteArray(Protocol.PING_PAYLOAD)
                     while (true) {
                         input.readFully(buf)
@@ -95,7 +98,7 @@ class SpeedTestServer(
 
                 Protocol.CMD_DOWNLOAD -> {
                     val seconds = input.readInt()
-                    onLog("[$peer] 下载测试 ${seconds}s (主机 → 客户端)")
+                    onLog(context.getString(R.string.server_download, peer, seconds))
                     val chunk = ByteArray(Protocol.CHUNK).also { Random().nextBytes(it) }
                     var sent = 0L
                     var tickBytes = 0L
@@ -115,13 +118,13 @@ class SpeedTestServer(
                     }
                     output.flush()
                     val elapsed = System.nanoTime() - start
-                    onLog("[$peer] 下载完成: 平均 ${fmt(Protocol.mbps(sent, elapsed))} Mbps")
+                    onLog(context.getString(R.string.server_download_done, peer, fmt(Protocol.mbps(sent, elapsed))))
                     onSpeed(0.0)
                 }
 
                 Protocol.CMD_UPLOAD -> {
                     val seconds = input.readInt()
-                    onLog("[$peer] 上传测试 ${seconds}s (客户端 → 主机)")
+                    onLog(context.getString(R.string.server_upload, peer, seconds))
                     val buf = ByteArray(Protocol.CHUNK)
                     var total = 0L
                     var tickBytes = 0L
@@ -142,17 +145,17 @@ class SpeedTestServer(
                     val elapsed = System.nanoTime() - start
                     output.writeLong(total)
                     output.flush()
-                    onLog("[$peer] 上传完成: 平均 ${fmt(Protocol.mbps(total, elapsed))} Mbps")
+                    onLog(context.getString(R.string.server_upload_done, peer, fmt(Protocol.mbps(total, elapsed))))
                     onSpeed(0.0)
                 }
 
-                else -> onLog("[$peer] 未知命令，已断开")
+                else -> onLog(context.getString(R.string.server_unknown_command, peer))
             }
         } catch (_: EOFException) {
             // 延迟测试结束时客户端主动断开，属正常流程
             onSpeed(0.0)
         } catch (e: Exception) {
-            onLog("[$peer] 连接结束: ${e.message}")
+            onLog(context.getString(R.string.server_connection_ended, peer, e.message ?: e.javaClass.simpleName))
             onSpeed(0.0)
         } finally {
             runCatching { socket.close() }

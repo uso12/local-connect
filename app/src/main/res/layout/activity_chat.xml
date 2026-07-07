@@ -23,7 +23,7 @@
                 android:id="@+id/imagePeerAvatar"
                 android:layout_width="64dp"
                 android:layout_height="64dp"
-                android:contentDescription="对方头像"
+                android:contentDescription="@string/chat_peer_avatar_desc"
                 android:scaleType="centerCrop"
                 android:visibility="gone" />
 
@@ -45,7 +45,7 @@
                     android:id="@+id/textPeerName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="等待对方…"
+                    android:text="@string/chat_waiting_peer"
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
@@ -73,7 +73,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:text="正在建立连接…"
+        android:text="@string/chat_connecting"
         android:textColor="#94A3B8"
         android:textSize="12sp" />
 
@@ -83,7 +83,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
         android:checked="true"
-        android:text="严格模式" />
+        android:text="@string/chat_strict_mode" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -98,7 +98,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="实时语音"
+            android:text="@string/chat_audio_call"
             style="@style/Widget.Material3.Button.TonalButton" />
 
         <com.google.android.material.button.MaterialButton
@@ -107,7 +107,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:text="视频通话"
+            android:text="@string/chat_video_call"
             style="@style/Widget.Material3.Button.OutlinedButton" />
     </LinearLayout>
 
@@ -124,7 +124,7 @@
             android:id="@+id/imageRemoteVideo"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:contentDescription="远端视频"
+            android:contentDescription="@string/chat_remote_video_desc"
             android:scaleType="centerCrop" />
 
         <ImageView
@@ -134,7 +134,7 @@
             android:layout_gravity="end|bottom"
             android:layout_margin="10dp"
             android:background="#0F172A"
-            android:contentDescription="本地视频"
+            android:contentDescription="@string/chat_local_video_desc"
             android:scaleType="centerCrop" />
     </FrameLayout>
 
@@ -158,7 +158,7 @@
             android:id="@+id/buttonVoice"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🎤 按住"
+            android:text="@string/chat_hold_to_talk"
             style="@style/Widget.Material3.Button.TonalButton" />
 
         <EditText
@@ -167,7 +167,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="6dp"
             android:layout_weight="1"
-            android:hint="输入消息…"
+            android:hint="@string/chat_message_hint"
             android:importantForAutofill="no"
             android:inputType="textMultiLine"
             android:maxLines="3"
@@ -200,6 +200,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
-            android:text="发送" />
+            android:text="@string/chat_send" />
     </LinearLayout>
 </LinearLayout>

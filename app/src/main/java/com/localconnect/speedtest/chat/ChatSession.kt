@@ -1,5 +1,7 @@
 package com.localconnect.speedtest.chat
 
+import android.content.Context
+import com.localconnect.speedtest.R
 import com.localconnect.speedtest.model.UserProfile
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -20,6 +22,7 @@ import kotlin.concurrent.thread
  * 回调均在后台线程触发，UI 层负责切主线程。
  */
 class ChatSession(
+    private val context: Context,
     private val isHost: Boolean,
     private val hostIp: String?,
     private val cacheDir: File,
@@ -70,15 +73,17 @@ class ChatSession(
         val server = try {
             ServerSocket(ChatProtocol.PORT).also { serverSocket = it }
         } catch (e: Exception) {
-            listener.onClosed("聊天端口被占用（可能有未关闭的聊天页）: ${e.message}")
+            listener.onClosed(context.getString(R.string.chat_port_in_use, e.message ?: e.javaClass.simpleName))
             return
         }
         while (running) {
-            listener.onState("等待对方进入聊天…（对方需在客户端页点「进入聊天」）")
+            listener.onState(context.getString(R.string.chat_wait_peer_enter))
             val s = try {
                 server.accept()
             } catch (e: Exception) {
-                if (running) listener.onClosed("监听中断: ${e.message}")
+                if (running) listener.onClosed(
+                    context.getString(R.string.chat_listen_interrupted, e.message ?: e.javaClass.simpleName),
+                )
                 return
             }
             serve(s)
@@ -91,13 +96,13 @@ class ChatSession(
             val s = connectWithRetry()
             if (s == null) {
                 if (!running) return
-                listener.onState("对方还没进入聊天页——保持本页，我会持续自动重试…")
+                listener.onState(context.getString(R.string.chat_peer_not_entered_retry))
                 Thread.sleep(3000)
                 continue
             }
             serve(s)
             if (running) {
-                listener.onState("连接断开，2 秒后自动重连…")
+                listener.onState(context.getString(R.string.chat_disconnected_retry))
                 Thread.sleep(2000)
             }
         }
@@ -113,9 +118,9 @@ class ChatSession(
             listener.onConnected()
             readLoop(DataInputStream(BufferedInputStream(s.getInputStream())))
         } catch (e: EOFException) {
-            if (running) listener.onClosed("对方已离开聊天")
+            if (running) listener.onClosed(context.getString(R.string.chat_peer_left))
         } catch (e: Exception) {
-            if (running) listener.onClosed(e.message ?: "连接中断")
+            if (running) listener.onClosed(e.message ?: context.getString(R.string.chat_connection_interrupted))
         } finally {
             connected = false
             output = null
@@ -133,7 +138,7 @@ class ChatSession(
                 }
             } catch (_: Exception) {
                 listener.onState(
-                    "对方还没进入聊天页，等待中… (${attempt + 1}/${ChatProtocol.CONNECT_RETRY})"
+                    context.getString(R.string.chat_waiting_retry, attempt + 1, ChatProtocol.CONNECT_RETRY)
                 )
                 Thread.sleep(1000)
             }
@@ -145,7 +150,9 @@ class ChatSession(
         while (running) {
             val type = input.readByte()
             val len = input.readInt()
-            if (len < 0 || len > ChatProtocol.MAX_PAYLOAD) throw IOException("非法数据帧 ($len)")
+            if (len < 0 || len > ChatProtocol.MAX_PAYLOAD) {
+                throw IOException(context.getString(R.string.chat_bad_frame, len))
+            }
             when (type) {
                 ChatProtocol.TYPE_PROFILE -> {
                     val bytes = ByteArray(len)
@@ -181,7 +188,7 @@ class ChatSession(
                     listener.onCallSignal(String(bytes, Charsets.UTF_8))
                 }
 
-                else -> throw IOException("未知帧类型 ($type)")
+                else -> throw IOException(context.getString(R.string.chat_unknown_frame, type.toInt()))
             }
         }
     }
@@ -232,7 +239,7 @@ class ChatSession(
         if (sendExecutor.isShutdown) return
         sendExecutor.execute {
             try {
-                if (!connected) throw IOException("还没连上对方")
+                if (!connected) throw IOException(context.getString(R.string.chat_not_connected_peer))
                 writeFileFrame(ChatProtocol.TYPE_VIDEO, null, file, onProgress)
                 onDone(true, null)
             } catch (e: Exception) {
@@ -247,13 +254,15 @@ class ChatSession(
             try {
                 block()
             } catch (e: Exception) {
-                listener.onState("发送失败: ${e.message}")
+                listener.onState(
+                    context.getString(R.string.chat_send_failed_state, e.message ?: e.javaClass.simpleName),
+                )
             }
         }
     }
 
     private fun writeFrame(type: Byte, payload: ByteArray) {
-        val out = output ?: throw IOException("尚未连接")
+        val out = output ?: throw IOException(context.getString(R.string.chat_not_connected_yet))
         out.writeByte(type.toInt())
         out.writeInt(payload.size)
         out.write(payload)
@@ -266,11 +275,17 @@ class ChatSession(
         file: File,
         onProgress: ((Long, Long) -> Unit)? = null,
     ) {
-        val out = output ?: throw IOException("还没连上对方")
+        val out = output ?: throw IOException(context.getString(R.string.chat_not_connected_peer))
         val headerLen = header?.size ?: 0
         val fileLen = file.length()
         if (fileLen + headerLen > ChatProtocol.MAX_PAYLOAD) {
-            throw IOException("文件过大 (${fileLen / 1024 / 1024}MB，上限 ${ChatProtocol.MAX_PAYLOAD / 1024 / 1024}MB)")
+            throw IOException(
+                context.getString(
+                    R.string.chat_file_too_large,
+                    fileLen / 1024 / 1024,
+                    ChatProtocol.MAX_PAYLOAD / 1024 / 1024,
+                ),
+            )
         }
         out.writeByte(type.toInt())
         out.writeInt((headerLen + fileLen).toInt())

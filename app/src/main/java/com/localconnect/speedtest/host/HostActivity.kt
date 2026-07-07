@@ -8,12 +8,13 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.localconnect.speedtest.R
 import com.localconnect.speedtest.ble.BleHostAdvertiser
 import com.localconnect.speedtest.chat.ChatActivity
 import com.localconnect.speedtest.chat.SignalChannel
 import com.localconnect.speedtest.databinding.ActivityHostBinding
+import com.localconnect.speedtest.i18n.LocalizedActivity
 import com.localconnect.speedtest.model.ProfileStore
 import com.localconnect.speedtest.nearby.NearbyTransport
 import com.localconnect.speedtest.transport.TransportMode
@@ -23,7 +24,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class HostActivity : AppCompatActivity() {
+class HostActivity : LocalizedActivity() {
 
     private lateinit var binding: ActivityHostBinding
     private var server: SpeedTestServer? = null
@@ -45,7 +46,7 @@ class HostActivity : AppCompatActivity() {
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
             if (grants.values.any { !it }) {
-                appendLog("Some permissions were denied; Wi-Fi Direct / Nearby may not start.")
+                appendLog(getString(R.string.host_permissions_denied))
             }
             restartTransport()
         }
@@ -57,7 +58,7 @@ class HostActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         refreshIps()
-        binding.buttonRefresh.text = "Start / refresh selected transport"
+        binding.buttonRefresh.text = getString(R.string.host_refresh_transport)
         binding.buttonRefresh.setOnClickListener {
             refreshIps()
             restartTransport()
@@ -69,7 +70,7 @@ class HostActivity : AppCompatActivity() {
         if (missing.isEmpty()) {
             restartTransport()
         } else {
-            appendLog("Requesting runtime permissions for Wi-Fi Direct / Nearby...")
+            appendLog(getString(R.string.host_permissions_requesting))
             permissionLauncher.launch(missing.toTypedArray())
         }
     }
@@ -97,15 +98,15 @@ class HostActivity : AppCompatActivity() {
     }
 
     private fun startWifiDirectHost() {
-        appendLog("Starting Wi-Fi Direct host transport.")
-        binding.textHotspotIp.text = "Wi-Fi Direct host: creating P2P group."
+        appendLog(getString(R.string.host_start_wifi_direct))
+        binding.textHotspotIp.text = getString(R.string.host_creating_group)
         startTcpServer()
         wifiDirect = WifiDirectTransport(
             context = this,
             onLog = ::appendLog,
             onGroupOwnerIp = { ip ->
                 runOnUiThread {
-                    binding.textHotspotIp.text = "Wi-Fi Direct group owner address: $ip"
+                    binding.textHotspotIp.text = getString(R.string.host_group_owner_ip, ip)
                     startBleAdvertising(ip)
                     startSignalChannel()
                 }
@@ -117,7 +118,7 @@ class HostActivity : AppCompatActivity() {
     private fun armBlePayload() {
         val (ssid, pass, ip) = lastBleArgs ?: return
         val profile = ProfileStore.load(this)
-        val name = profile.name.ifBlank { Build.MODEL ?: "主机" }
+        val name = profile.name.ifBlank { Build.MODEL ?: getString(R.string.host_title) }
         val displayName = "${profile.emoji.ifBlank { "😀" }} $name"
         val adv = bleAdvertiser
             ?: BleHostAdvertiser(this, ::appendLog).also { bleAdvertiser = it }
@@ -128,6 +129,7 @@ class HostActivity : AppCompatActivity() {
     private fun startSignalChannel() {
         if (signalChannel != null) return
         signalChannel = SignalChannel(
+            context = this,
             isHost = true,
             hostIp = null,
             profileProvider = { ProfileStore.load(this).toJson() },
@@ -136,7 +138,7 @@ class HostActivity : AppCompatActivity() {
                     peerProfileJson = profileJson
                     val name = com.localconnect.speedtest.model.UserProfile.fromJson(profileJson).name
                     runOnUiThread {
-                        appendLog("有人加入群组：$name（资料已接收）")
+                        appendLog(getString(R.string.host_peer_joined, name))
                         if (pendingInvite || inviteShown) refreshEnterChatInvite()
                     }
                 }
@@ -182,12 +184,16 @@ class HostActivity : AppCompatActivity() {
         val peer = peerProfileJson?.let {
             com.localconnect.speedtest.model.UserProfile.fromJson(it)
         }
-        val view = com.localconnect.speedtest.chat.ProfileCard.build(this, peer, "正在等你")
+        val view = com.localconnect.speedtest.chat.ProfileCard.build(
+            this,
+            peer,
+            getString(R.string.host_invite_waiting),
+        )
         inviteDialog = MaterialAlertDialogBuilder(this)
-            .setTitle("💬 对方已进入聊天")
+            .setTitle(R.string.host_invite_title)
             .setView(view)
-            .setPositiveButton("进入聊天") { _, _ -> enterChat() }
-            .setNegativeButton("稍后", null)
+            .setPositiveButton(R.string.host_invite_enter) { _, _ -> enterChat() }
+            .setNegativeButton(R.string.host_invite_later, null)
             .setOnDismissListener {
                 inviteShown = false
                 inviteDialog = null
@@ -218,8 +224,8 @@ class HostActivity : AppCompatActivity() {
     }
 
     private fun startNearbyHost() {
-        appendLog("Starting Google Nearby host transport.")
-        binding.textHotspotIp.text = "Google Nearby P2P_STAR advertising. No IP address is used."
+        appendLog(getString(R.string.host_start_nearby))
+        binding.textHotspotIp.text = getString(R.string.host_nearby_advertising)
         NearbyTransport.startHost(
             context = this,
             name = Build.MODEL ?: "Android Host",
@@ -230,6 +236,7 @@ class HostActivity : AppCompatActivity() {
 
     private fun startTcpServer() {
         server = SpeedTestServer(
+            context = this,
             deviceName = Build.MODEL ?: "Android Host",
             onLog = ::appendLog,
             onSpeed = ::renderSpeed,
@@ -271,11 +278,10 @@ class HostActivity : AppCompatActivity() {
     private fun refreshIps() {
         val ips = NetUtils.localIps()
         binding.textIps.text =
-            if (ips.isEmpty()) "No IPv4 network interface detected."
+            if (ips.isEmpty()) getString(R.string.host_no_ipv4)
             else ips.joinToString("\n") { "- ${it.first}: ${it.second}" }
         if (selectedMode() == TransportMode.WIFI_DIRECT) {
-            binding.textHotspotIp.text =
-                "Wi-Fi Direct direct mode. No router or shared Wi-Fi is required. Start host to create a P2P group."
+            binding.textHotspotIp.text = getString(R.string.host_wifi_direct_hint)
         }
     }
 
@@ -291,7 +297,7 @@ class HostActivity : AppCompatActivity() {
     private fun renderSpeed(mbps: Double) {
         runOnUiThread {
             binding.textLiveSpeed.text =
-                if (mbps <= 0.0) "Idle" else String.format(Locale.US, "%.1f Mbps", mbps)
+                if (mbps <= 0.0) getString(R.string.host_idle) else String.format(Locale.US, "%.1f Mbps", mbps)
         }
     }
 

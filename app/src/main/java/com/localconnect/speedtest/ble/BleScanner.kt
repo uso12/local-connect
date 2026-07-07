@@ -16,6 +16,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import com.localconnect.speedtest.R
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.security.KeyPair
@@ -51,13 +52,13 @@ class BleScanner(
         stopScan()
         val adapter = btManager.adapter
         if (adapter == null || !adapter.isEnabled) {
-            onLog("蓝牙未开启——打开蓝牙后再扫描")
+            onLog(context.getString(R.string.ble_bluetooth_off_scan))
             onDone()
             return
         }
         val leScanner = adapter.bluetoothLeScanner
         if (leScanner == null) {
-            onLog("BLE 扫描器不可用")
+            onLog(context.getString(R.string.ble_scanner_unavailable))
             onDone()
             return
         }
@@ -73,20 +74,20 @@ class BleScanner(
                 val nameBytes = result.scanRecord
                     ?.getServiceData(ParcelUuid(BleConstants.SERVICE_UUID))
                 val name = nameBytes?.toString(Charsets.UTF_8)?.ifBlank { null }
-                    ?: "未知用户"
+                    ?: context.getString(R.string.profile_unknown_user)
                 onFound(NearbyHost(name, result.rssi, result.device))
             }
 
             override fun onScanFailed(errorCode: Int) {
-                onLog("BLE 扫描失败 (code $errorCode)")
+                onLog(context.getString(R.string.ble_scan_failed, errorCode))
             }
         }
         scanCallback = cb
         try {
             leScanner.startScan(listOf(filter), settings, cb)
-            onLog("正在扫描附近的人…（${durationMs / 1000}s）")
+            onLog(context.getString(R.string.ble_scanning, durationMs / 1000))
         } catch (e: SecurityException) {
-            onLog("蓝牙扫描权限缺失: ${e.message}")
+            onLog(context.getString(R.string.ble_scan_permission_missing, e.message ?: e.javaClass.simpleName))
             onDone()
             return
         }
@@ -132,11 +133,11 @@ class BleScanner(
         pendingAesKey = null
         pendingPairingCode = null
         onInfo = onResult
-        onLog("正在获取对方资料…")
+        onLog(context.getString(R.string.ble_fetching_profile))
         try {
             gatt = device.connectGatt(context.applicationContext, false, gattCallback)
         } catch (e: SecurityException) {
-            onLog("蓝牙连接权限缺失: ${e.message}")
+            onLog(context.getString(R.string.ble_connect_permission_missing, e.message ?: e.javaClass.simpleName))
             finish(null, null, null)
         }
     }
@@ -168,7 +169,7 @@ class BleScanner(
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             val svc = g.getService(BleConstants.SERVICE_UUID)
             if (svc == null) {
-                onLog("对方没有提供服务（App 版本不一致？）")
+                onLog(context.getString(R.string.ble_no_service))
                 finish(null, null, null)
                 g.disconnect()
                 return
@@ -198,9 +199,9 @@ class BleScanner(
                         @Suppress("DEPRECATION")
                         val raw = characteristic.value ?: ByteArray(0)
                         pendingProfile = String(raw, Charsets.UTF_8)
-                        onLog("已收到对方资料（${raw.size}B）")
+                        onLog(context.getString(R.string.ble_profile_received, raw.size))
                     } else {
-                        onLog("资料读取失败 (status $status)")
+                        onLog(context.getString(R.string.ble_profile_read_failed, status))
                     }
                     readHostKey(g)
                 }
@@ -217,11 +218,16 @@ class BleScanner(
                             writeProfileChunkOffset(g, pendingProfileOffset)
                         } else {
                             pendingProfile = String(pendingProfileBytes.toByteArray(), Charsets.UTF_8)
-                            onLog("已收到对方资料（${pendingProfileBytes.size()}B，含头像预览）")
+                            onLog(
+                                context.getString(
+                                    R.string.ble_profile_with_avatar_received,
+                                    pendingProfileBytes.size(),
+                                ),
+                            )
                             readHostKey(g)
                         }
                     } else {
-                        onLog("资料分片读取失败 (status $status)")
+                        onLog(context.getString(R.string.ble_profile_chunk_failed, status))
                         readHostKey(g)
                     }
                 }
@@ -238,7 +244,12 @@ class BleScanner(
                             pendingPairingCode = BleCrypto.pairingCode(aesKey)
                             writeClientKey(g)
                         } catch (e: Exception) {
-                            onLog("安全握手失败：${e.message ?: e.javaClass.simpleName}")
+                            onLog(
+                                context.getString(
+                                    R.string.ble_secure_handshake_failed,
+                                    e.message ?: e.javaClass.simpleName,
+                                ),
+                            )
                             readCred(g)
                         }
                     } else {
@@ -262,11 +273,16 @@ class BleScanner(
                                 json.optString("ip").ifBlank { null },
                             )
                         } catch (e: Exception) {
-                            onLog("加密凭据解析失败：${e.message ?: e.javaClass.simpleName}")
+                            onLog(
+                                context.getString(
+                                    R.string.ble_secure_cred_parse_failed,
+                                    e.message ?: e.javaClass.simpleName,
+                                ),
+                            )
                             finish(null, null, null)
                         }
                     } else {
-                        onLog("加密凭据读取失败 (status $status)")
+                        onLog(context.getString(R.string.ble_secure_cred_read_failed, status))
                         finish(null, null, null)
                     }
                     g.disconnect()
@@ -283,7 +299,7 @@ class BleScanner(
                                 json.optString("ip").ifBlank { null },
                             )
                         } catch (_: Exception) {
-                            onLog("凭据解析失败（可能被 MTU 截断）")
+                            onLog(context.getString(R.string.ble_cred_parse_failed))
                             finish(null, null, null)
                         }
                     } else {
@@ -304,17 +320,17 @@ class BleScanner(
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     readProfileChunk(g)
                 } else {
-                    onLog("资料分片 offset 写入失败 (status $status)")
+                    onLog(context.getString(R.string.ble_profile_offset_write_failed, status))
                     readHostKey(g)
                 }
                 return
             }
             if (characteristic.uuid != BleConstants.CLIENT_KEY_CHAR_UUID) return
             if (status == BluetoothGatt.GATT_SUCCESS) {
-                pendingPairingCode?.let { onLog("BLE 配对确认码 $it，请与主机日志一致") }
+                pendingPairingCode?.let { onLog(context.getString(R.string.ble_pairing_code_client, it)) }
                 readSecureCred(g)
             } else {
-                onLog("客户端公钥写入失败 (status $status)")
+                onLog(context.getString(R.string.ble_client_key_write_failed, status))
                 readCred(g)
             }
         }
@@ -350,7 +366,7 @@ class BleScanner(
         offsetChar.value = value
         @Suppress("DEPRECATION")
         if (!g.writeCharacteristic(offsetChar)) {
-            onLog("资料分片 offset 写入未启动")
+            onLog(context.getString(R.string.ble_profile_offset_not_started))
             readHostKey(g)
         }
     }
@@ -365,7 +381,7 @@ class BleScanner(
         }
         @Suppress("DEPRECATION")
         if (!g.readCharacteristic(chunk)) {
-            onLog("资料分片读取未启动")
+            onLog(context.getString(R.string.ble_profile_chunk_not_started))
             readHostKey(g)
         }
     }
@@ -383,7 +399,7 @@ class BleScanner(
         clientKey.value = publicKey
         @Suppress("DEPRECATION")
         if (!g.writeCharacteristic(clientKey)) {
-            onLog("客户端公钥写入未启动")
+            onLog(context.getString(R.string.ble_client_key_not_started))
             readCred(g)
         }
     }
@@ -405,7 +421,7 @@ class BleScanner(
         val cred = g.getService(BleConstants.SERVICE_UUID)
             ?.getCharacteristic(BleConstants.CRED_CHAR_UUID)
         if (cred == null) {
-            onLog("对方没有提供凭据服务")
+            onLog(context.getString(R.string.ble_no_credential_service))
             finish(null, null, null)
             g.disconnect()
         } else {

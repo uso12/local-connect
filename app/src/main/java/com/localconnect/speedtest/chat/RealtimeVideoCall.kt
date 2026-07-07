@@ -16,6 +16,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.localconnect.speedtest.R
 import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -52,7 +53,7 @@ class RealtimeVideoCall(
     fun start(): Boolean {
         if (running.get()) return true
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            onState("没有相机权限，无法开始视频通话")
+            onState(context.getString(R.string.call_video_no_permission))
             return false
         }
         return try {
@@ -68,7 +69,7 @@ class RealtimeVideoCall(
             reportStats(force = true)
             true
         } catch (e: Exception) {
-            onState("实时视频启动失败：${e.message ?: e.javaClass.simpleName}")
+            onState(context.getString(R.string.call_video_start_failed, e.message ?: e.javaClass.simpleName))
             stop()
             false
         }
@@ -81,7 +82,7 @@ class RealtimeVideoCall(
         socket = null
         cameraProvider = null
         panel.post { panel.visibility = View.GONE }
-        onState("实时视频已结束")
+        onState(context.getString(R.string.call_video_ended))
     }
 
     private fun startCamera() {
@@ -128,7 +129,7 @@ class RealtimeVideoCall(
             }.isSuccess
             if (bound) return
         }
-        onState("视频采集启动失败：前后摄像头都不可用")
+        onState(context.getString(R.string.call_video_no_camera))
     }
 
     private fun startReceiver() {
@@ -230,7 +231,7 @@ class RealtimeVideoCall(
         val now = System.currentTimeMillis()
         if (now - lastStatusMs < 2000) return
         lastStatusMs = now
-        onState("视频采集帧处理失败：${e.message ?: e.javaClass.simpleName}")
+        onState(context.getString(R.string.call_video_frame_failed, e.message ?: e.javaClass.simpleName))
     }
 
     private fun reportStats(force: Boolean = false) {
@@ -238,7 +239,7 @@ class RealtimeVideoCall(
         if (!force && now - lastStatusMs < 1200) return
         lastStatusMs = now
         val target = learnedTarget?.address?.hostAddress ?: peerIp
-        onState("实时视频通话中 · 本地$sentFrames 远端$receivedFrames · $target")
+        onState(context.getString(R.string.call_video_stats, sentFrames, receivedFrames, target))
     }
 
     private fun showJpeg(view: ImageView, jpeg: ByteArray) {

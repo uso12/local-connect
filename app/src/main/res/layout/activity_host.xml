@@ -8,7 +8,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="主机模式"
+        android:text="@string/host_title"
         android:textSize="24sp"
         android:textStyle="bold" />
 
@@ -33,20 +33,20 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:checked="true"
-            android:text="Wi-Fi Direct (no router)" />
+            android:text="@string/transport_wifi_direct" />
 
         <RadioButton
             android:id="@+id/radioGoogleNearby"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Google Nearby (GMS)" />
+            android:text="@string/transport_nearby" />
     </RadioGroup>
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="本机全部 IPv4 地址"
+        android:text="@string/host_ipv4_label"
         android:textColor="#94A3B8"
         android:textSize="12sp" />
 
@@ -62,20 +62,20 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="刷新 IP（开热点后点我）"
+        android:text="@string/host_refresh"
         style="@style/Widget.Material3.Button.TonalButton" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/buttonChat"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="💬 进入聊天（等待对方加入）" />
+        android:text="@string/host_chat" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:text="当前传输速率"
+        android:text="@string/host_speed_label"
         android:textColor="#94A3B8"
         android:textSize="12sp" />
 
@@ -83,7 +83,7 @@
         android:id="@+id/textLiveSpeed"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="空闲"
+        android:text="@string/host_idle"
         android:textColor="#0F766E"
         android:textSize="40sp"
         android:textStyle="bold" />
@@ -92,7 +92,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:text="日志"
+        android:text="@string/host_log"
         android:textColor="#94A3B8"
         android:textSize="12sp" />
 

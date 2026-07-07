@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
+import com.localconnect.speedtest.R
 import java.util.Locale
 import kotlin.math.max
 
@@ -107,7 +108,7 @@ class SpeedChartView @JvmOverloads constructor(
         }
 
         val current = samples.lastOrNull()
-        val text = if (current == null) "等待测试…" else "${fmt(current)} Mbps"
+        val text = if (current == null) context.getString(R.string.chart_waiting) else "${fmt(current)} Mbps"
         canvas.drawText(text, padLeft + 4f, 42f, valuePaint)
     }
 

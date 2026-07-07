@@ -5,6 +5,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import com.localconnect.speedtest.R
+import com.localconnect.speedtest.i18n.localizedGender
 import com.localconnect.speedtest.model.UserProfile
 
 /** 把资料填进 dialog_profile_preview 布局，供"加入前预览"和"进聊天邀请"两处复用。 */
@@ -29,16 +30,16 @@ object ProfileCard {
             emoji.text = profile?.emoji?.ifBlank { "😀" } ?: "😀"
         }
         name.text = when {
-            profile == null || profile.name.isBlank() -> "未知用户"
+            profile == null || profile.name.isBlank() -> activity.getString(R.string.profile_unknown_user)
             profile.age > 0 -> "${profile.name} · ${profile.age}"
             else -> profile.name
         }
         meta.text = listOfNotNull(
-            profile?.gender?.ifBlank { null },
+            profile?.gender?.ifBlank { null }?.let { activity.localizedGender(it) },
             profile?.interests?.ifBlank { null },
             extraMeta?.ifBlank { null },
         ).joinToString(" · ")
-        bio.text = profile?.bio?.ifBlank { null } ?: "（对方未填写简介）"
+        bio.text = profile?.bio?.ifBlank { null } ?: activity.getString(R.string.profile_empty_bio)
         return view
     }
 }
