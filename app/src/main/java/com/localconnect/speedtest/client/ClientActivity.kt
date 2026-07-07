@@ -85,7 +85,6 @@ class ClientActivity : LocalizedActivity() {
 
         binding.buttonDiscover.setOnClickListener { discover() }
         binding.buttonScanNearby.setOnClickListener { scanNearby() }
-        binding.buttonJoinFallback.setOnClickListener { joinFallback() }
         binding.buttonChat.setOnClickListener { enterChat() }
         binding.buttonPing.setOnClickListener { launchTest { doPing(it) } }
         binding.buttonDownload.setOnClickListener { launchTest { doThroughput(it, isDownload = true) } }
@@ -360,13 +359,6 @@ class ClientActivity : LocalizedActivity() {
                 .putExtra(ChatActivity.EXTRA_MODE, "client")
                 .putExtra(ChatActivity.EXTRA_HOST_IP, ip)
         )
-    }
-
-    /** P2P 发现/邀请握手失败时的兜底：以普通 WiFi 客户端身份加入主机群组。 */
-    private fun joinFallback() {
-        if (testing) return
-        binding.textConnStatus.text =
-            getString(R.string.client_fallback_removed)
     }
 
     private fun requestPermissionsIfNeeded() {

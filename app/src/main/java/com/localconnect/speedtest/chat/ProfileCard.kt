@@ -39,7 +39,7 @@ object ProfileCard {
             profile?.interests?.ifBlank { null },
             extraMeta?.ifBlank { null },
         ).joinToString(" · ")
-        bio.text = profile?.bio?.ifBlank { null } ?: activity.getString(R.string.profile_empty_bio)
+        bio.text = profile?.cardSummary(activity) ?: activity.getString(R.string.profile_empty_bio)
         return view
     }
 }

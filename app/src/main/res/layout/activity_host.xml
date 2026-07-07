@@ -65,6 +65,32 @@
         android:text="@string/host_refresh"
         style="@style/Widget.Material3.Button.TonalButton" />
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <EditText
+            android:id="@+id/editDebugHostIp"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="@string/host_debug_ip_hint"
+            android:importantForAutofill="no"
+            android:inputType="phone"
+            android:textSize="13sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/buttonApplyHostIp"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/host_apply_debug_ip" />
+    </LinearLayout>
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/buttonChat"
         android:layout_width="match_parent"

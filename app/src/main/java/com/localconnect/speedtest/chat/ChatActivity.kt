@@ -281,6 +281,10 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             endAudioCall(sendBye = true)
             return
         }
+        if (inVideoCall || videoCall?.isRunning() == true) {
+            toast(getString(R.string.chat_video_active_audio_disabled))
+            return
+        }
         if (session?.isConnected() != true) {
             toast(getString(R.string.chat_wait_connection_audio))
             return
@@ -297,6 +301,10 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     private fun toggleVideoCall() {
         if (inVideoCall || videoCall?.isRunning() == true) {
             endVideoCall(sendBye = true)
+            return
+        }
+        if (inAudioCall || audioCall?.isRunning() == true) {
+            toast(getString(R.string.chat_audio_active_video_disabled))
             return
         }
         if (session?.isConnected() != true) {
@@ -341,6 +349,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             audioCall = call
             inAudioCall = true
             binding.buttonAudioCall.text = getString(R.string.chat_end_audio)
+            binding.buttonVideoCall.isEnabled = false
             addMessage(systemMessage(getString(R.string.chat_audio_started)))
         }
         return ok
@@ -353,6 +362,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         audioCall = null
         inAudioCall = false
         binding.buttonAudioCall.text = getString(R.string.chat_audio_call)
+        binding.buttonVideoCall.isEnabled = true
         if (wasRunning) addMessage(systemMessage(getString(R.string.chat_audio_ended)))
     }
 
@@ -395,6 +405,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             videoCall = call
             inVideoCall = true
             binding.buttonVideoCall.text = getString(R.string.chat_end_video)
+            binding.buttonAudioCall.isEnabled = false
             addMessage(systemMessage(getString(R.string.chat_video_started)))
         }
         return ok
@@ -407,6 +418,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         videoCall = null
         inVideoCall = false
         binding.buttonVideoCall.text = getString(R.string.chat_video_call)
+        binding.buttonAudioCall.isEnabled = true
         if (wasRunning) addMessage(systemMessage(getString(R.string.chat_video_ended)))
     }
 
@@ -587,7 +599,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
                 if (profile.age > 0) "${profile.name} · ${profile.age}" else profile.name
             binding.textPeerMeta.text = listOf(localizedGender(profile.gender), profile.interests)
                 .filter { it.isNotBlank() }.joinToString(" · ")
-            binding.textPeerBio.text = profile.bio.ifBlank { getString(R.string.chat_mystery_bio) }
+            binding.textPeerBio.text = profile.cardSummary(this, maxPrompts = 1)
             binding.textChatStatus.text = getString(R.string.chat_connected)
         }
     }

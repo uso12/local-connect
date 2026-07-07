@@ -29,6 +29,8 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 class RealtimeVideoCall(
@@ -51,6 +53,13 @@ class RealtimeVideoCall(
     private var receivedFrames = 0
     private var lastFrameMs = 0L
     private var lastStatusMs = 0L
+    private var currentFrameIntervalMs = DEFAULT_FRAME_INTERVAL_MS
+    private var currentJpegQuality = DEFAULT_JPEG_QUALITY
+    private var lastKbps = 0
+    private var lastFps = 0
+    private val sentBytesWindow = AtomicLong(0)
+    private val sentFramesWindow = AtomicInteger(0)
+    private val droppedFramesWindow = AtomicInteger(0)
     @Volatile
     private var connectedPeer: String? = null
 
@@ -158,6 +167,8 @@ class RealtimeVideoCall(
                 output.writeInt(jpeg.size)
                 output.write(jpeg)
                 output.flush()
+                sentBytesWindow.addAndGet(jpeg.size.toLong())
+                sentFramesWindow.incrementAndGet()
             }.onFailure {
                 return
             }
@@ -190,7 +201,7 @@ class RealtimeVideoCall(
                         try {
                             if (!running.get()) return@setAnalyzer
                             val now = System.currentTimeMillis()
-                            if (now - lastFrameMs >= FRAME_INTERVAL_MS) {
+                            if (now - lastFrameMs >= currentFrameIntervalMs) {
                                 lastFrameMs = now
                                 runCatching {
                                     val jpeg = imageToJpeg(image)
@@ -227,6 +238,7 @@ class RealtimeVideoCall(
         if (jpeg.size > MAX_FRAME_BYTES) return
         if (!sendQueue.offer(jpeg)) {
             sendQueue.poll()
+            droppedFramesWindow.incrementAndGet()
             sendQueue.offer(jpeg)
         }
     }
@@ -236,7 +248,7 @@ class RealtimeVideoCall(
         val crop = image.cropRect
         val yuv = YuvImage(nv21, ImageFormat.NV21, crop.width(), crop.height(), null)
         val baos = ByteArrayOutputStream()
-        yuv.compressToJpeg(Rect(0, 0, crop.width(), crop.height()), JPEG_QUALITY, baos)
+        yuv.compressToJpeg(Rect(0, 0, crop.width(), crop.height()), currentJpegQuality, baos)
         return baos.toByteArray()
     }
 
@@ -285,9 +297,42 @@ class RealtimeVideoCall(
     private fun reportStats(force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && now - lastStatusMs < 1200) return
+        val elapsedMs = (now - lastStatusMs).coerceAtLeast(1L)
         lastStatusMs = now
+        adaptQuality(elapsedMs)
         val target = connectedPeer ?: peerIp
-        onState(context.getString(R.string.call_video_stats, localFrames, receivedFrames, "TCP $target"))
+        onState(
+            context.getString(
+                R.string.call_video_stats,
+                localFrames,
+                receivedFrames,
+                "TCP $target",
+                lastKbps,
+                lastFps,
+                currentJpegQuality,
+            ),
+        )
+    }
+
+    private fun adaptQuality(elapsedMs: Long) {
+        val bytes = sentBytesWindow.getAndSet(0)
+        val frames = sentFramesWindow.getAndSet(0)
+        val drops = droppedFramesWindow.getAndSet(0)
+        lastKbps = ((bytes * 8 * 1000) / elapsedMs / 1000).toInt()
+        lastFps = ((frames * 1000) / elapsedMs).toInt()
+
+        val overloaded = drops > 1 || sendQueue.remainingCapacity() == 0
+        if (overloaded) {
+            currentJpegQuality = (currentJpegQuality - QUALITY_STEP).coerceAtLeast(MIN_JPEG_QUALITY)
+            currentFrameIntervalMs = (currentFrameIntervalMs + INTERVAL_STEP_MS).coerceAtMost(MAX_FRAME_INTERVAL_MS)
+            return
+        }
+
+        val canImprove = frames > 0 && drops == 0 && lastKbps < IMPROVE_BELOW_KBPS
+        if (canImprove) {
+            currentJpegQuality = (currentJpegQuality + QUALITY_STEP).coerceAtMost(MAX_JPEG_QUALITY)
+            currentFrameIntervalMs = (currentFrameIntervalMs - INTERVAL_STEP_MS).coerceAtLeast(MIN_FRAME_INTERVAL_MS)
+        }
     }
 
     private fun showJpeg(view: ImageView, jpeg: ByteArray) {
@@ -298,8 +343,15 @@ class RealtimeVideoCall(
     companion object {
         private const val FRAME_WIDTH = 320
         private const val FRAME_HEIGHT = 240
-        private const val FRAME_INTERVAL_MS = 66L
-        private const val JPEG_QUALITY = 42
+        private const val DEFAULT_FRAME_INTERVAL_MS = 66L
+        private const val MIN_FRAME_INTERVAL_MS = 50L
+        private const val MAX_FRAME_INTERVAL_MS = 160L
+        private const val INTERVAL_STEP_MS = 16L
+        private const val DEFAULT_JPEG_QUALITY = 42
+        private const val MIN_JPEG_QUALITY = 28
+        private const val MAX_JPEG_QUALITY = 58
+        private const val QUALITY_STEP = 4
+        private const val IMPROVE_BELOW_KBPS = 3200
         private const val MAX_FRAME_BYTES = 256 * 1024
         private const val IO_BUFFER_BYTES = 64 * 1024
         private const val CONNECT_TIMEOUT_MS = 1500

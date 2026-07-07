@@ -148,6 +148,102 @@
             android:inputType="text"
             android:maxLength="60" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="@string/profile_more_basics"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/editSchool"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/profile_school_hint"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLength="48" />
+
+        <EditText
+            android:id="@+id/editWork"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/profile_work_hint"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLength="48" />
+
+        <EditText
+            android:id="@+id/editHometown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/profile_hometown_hint"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLength="32" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/profile_faith_label"
+            android:textColor="#94A3B8"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/spinnerFaith"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/profile_looking_for_label"
+            android:textColor="#94A3B8"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/spinnerLookingFor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/profile_future_label"
+            android:textColor="#94A3B8"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/spinnerFuture"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="@string/profile_prompts_title"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/listPrompts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/buttonAddPrompt"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/profile_add_prompt" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/buttonSave"
             android:layout_width="match_parent"

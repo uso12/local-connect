@@ -40,6 +40,7 @@ class HostActivity : LocalizedActivity() {
     private var inviteWaitedForProfile = false
     private var peerInChat = false
     private var launchedChat = false
+    private var debugHostIpOverride = ""
 
     /** 最近一次 BLE 广播参数 (ssid, pass, ip)，用于回到本页时以最新资料重挂载荷 */
     private var lastBleArgs: Triple<String, String, String>? = null
@@ -65,6 +66,7 @@ class HostActivity : LocalizedActivity() {
             refreshIps()
             restartTransport()
         }
+        binding.buttonApplyHostIp.setOnClickListener { applyDebugHostIp() }
         binding.radioGroupTransport.setOnCheckedChangeListener { _, _ -> restartTransport() }
         binding.buttonChat.setOnClickListener { enterChat() }
 
@@ -122,9 +124,10 @@ class HostActivity : LocalizedActivity() {
         val profile = ProfileStore.load(this)
         val name = profile.name.ifBlank { Build.MODEL ?: getString(R.string.host_title) }
         val displayName = "${profile.emoji.ifBlank { "😀" }} $name"
+        val advertisedIp = debugHostIpOverride.ifBlank { ip }
         val adv = bleAdvertiser
             ?: BleHostAdvertiser(this, ::appendLog).also { bleAdvertiser = it }
-        adv.start(displayName, ssid, pass, ip, profile.toPreviewJson())
+        adv.start(displayName, ssid, pass, advertisedIp, profile.toPreviewJson())
     }
 
     /** 群主监听信令端口：客户端加入/进聊天时，这里会收到资料与通知。 */
@@ -244,6 +247,13 @@ class HostActivity : LocalizedActivity() {
                 armBlePayload()
             }
         }
+    }
+
+    private fun applyDebugHostIp() {
+        debugHostIpOverride = binding.editDebugHostIp.text.toString().trim()
+        if (bleStarted) armBlePayload()
+        val shown = debugHostIpOverride.ifBlank { getString(R.string.host_debug_ip_auto) }
+        appendLog(getString(R.string.host_debug_ip_applied, shown))
     }
 
     private fun startNearbyHost() {
