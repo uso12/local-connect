@@ -52,20 +52,21 @@ class BleScanner(
     private val handler = Handler(Looper.getMainLooper())
     private var scanner: BluetoothLeScanner? = null
     private var scanCallback: ScanCallback? = null
+    private val scanOwner = Any()
+    private var scanOnDone: (() -> Unit)? = null
     private var gatt: BluetoothGatt? = null
 
     private var scanAutoStop: Runnable? = null
 
     @SuppressLint("MissingPermission")
     fun scan(durationMs: Long, onFound: (NearbyHost) -> Unit, onDone: () -> Unit) {
-        if (!startScan(onFound)) {
+        if (!startScan(onFound, onDone)) {
             onDone()
             return
         }
         onLog(context.getString(R.string.ble_scanning, durationMs / 1000))
         val auto = Runnable {
-            stopScan()
-            onDone()
+            stopScanInternal(notifyDone = true)
         }
         scanAutoStop = auto
         handler.postDelayed(auto, durationMs)
@@ -77,10 +78,10 @@ class BleScanner(
      * Caller stops via [stopScan]. Returns false if BLE is unavailable.
      */
     @SuppressLint("MissingPermission")
-    fun scanLive(onFound: (NearbyHost) -> Unit): Boolean = startScan(onFound)
+    fun scanLive(onFound: (NearbyHost) -> Unit): Boolean = startScan(onFound, onDone = null)
 
     @SuppressLint("MissingPermission")
-    private fun startScan(onFound: (NearbyHost) -> Unit): Boolean {
+    private fun startScan(onFound: (NearbyHost) -> Unit, onDone: (() -> Unit)?): Boolean {
         stopScan()
         val adapter = btManager.adapter
         if (adapter == null || !adapter.isEnabled) {
@@ -93,6 +94,7 @@ class BleScanner(
             return false
         }
         scanner = leScanner
+        scanOnDone = onDone
         val filter = ScanFilter.Builder()
             .setServiceUuid(ParcelUuid(BleConstants.SERVICE_UUID))
             .build()
@@ -113,9 +115,14 @@ class BleScanner(
             override fun onScanFailed(errorCode: Int) {
                 Log.e(TAG, "scanner state=failed errorCode=$errorCode")
                 onLog(context.getString(R.string.ble_scan_failed, errorCode))
+                stopScanInternal(notifyDone = true)
             }
         }
         scanCallback = cb
+        ScanCoordinator.acquire(scanOwner) {
+            Log.i(TAG, "scanner state=revoked reason=new_owner")
+            stopScanInternal(notifyDone = true, releaseLease = false)
+        }
         return try {
             leScanner.startScan(listOf(filter), settings, cb)
             Log.i(TAG, "scanner state=started mode=low_latency")
@@ -123,12 +130,18 @@ class BleScanner(
         } catch (e: SecurityException) {
             Log.e(TAG, "scanner state=start_failed reason=permission")
             onLog(context.getString(R.string.ble_scan_permission_missing, e.message ?: e.javaClass.simpleName))
+            stopScanInternal(notifyDone = false)
             false
         }
     }
 
     @SuppressLint("MissingPermission")
     fun stopScan() {
+        stopScanInternal(notifyDone = false)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopScanInternal(notifyDone: Boolean, releaseLease: Boolean = true) {
         // Remove only the scan's own auto-stop — removeCallbacksAndMessages(null) used to nuke the
         // GATT operation watchdogs too, letting a dead-address connect hang unguarded.
         scanAutoStop?.let { handler.removeCallbacks(it) }
@@ -139,6 +152,11 @@ class BleScanner(
         } catch (_: Exception) {
         }
         scanCallback = null
+        scanner = null
+        if (releaseLease) ScanCoordinator.release(scanOwner)
+        val done = scanOnDone
+        scanOnDone = null
+        if (notifyDone) done?.invoke()
         if (wasStarted) Log.i(TAG, "scanner state=stopped")
     }
 

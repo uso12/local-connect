@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- AAPT only accepts adaptive-icon from a v26-qualified resource directory, even though the
+         app's minSdk is already 26. Keep this exception scoped to the launcher resource path. -->
+    <issue id="ObsoleteSdkInt">
+        <ignore regexp="mipmap-anydpi-v26" />
+    </issue>
+</lint>

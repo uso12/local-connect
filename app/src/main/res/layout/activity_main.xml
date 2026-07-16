@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/black_1">
+    android:layout_height="match_parent">
 
     <!-- aurora glow behind the top half -->
     <View
@@ -102,7 +102,8 @@
                 android:id="@+id/radar"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+                tools:ignore="NestedWeights" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -128,6 +129,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@color/black_1"
+            android:baselineAligned="false"
             android:orientation="horizontal"
             android:paddingTop="11dp"
             android:paddingBottom="16dp">
@@ -144,6 +146,7 @@
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
+                    android:contentDescription="@null"
                     android:src="@drawable/ic_radar"
                     app:tint="@color/violet_2" />
 
@@ -169,6 +172,7 @@
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
+                    android:contentDescription="@null"
                     android:src="@drawable/ic_user"
                     app:tint="@color/grey_3" />
 

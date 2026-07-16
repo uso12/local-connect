@@ -216,6 +216,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -229,14 +230,14 @@
                             android:id="@+id/textRssi"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="--"
+                            android:text="@string/placeholder_value"
                             android:textSize="17sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="RSSI"
+                            android:text="@string/client_rssi"
                             android:textColor="@color/grey_1"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -252,7 +253,7 @@
                             android:id="@+id/textLevel"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="▱▱▱▱▱"
+                            android:text="@string/client_signal_empty"
                             android:textSize="17sp" />
 
                         <TextView
@@ -274,7 +275,7 @@
                             android:id="@+id/textLink"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="--"
+                            android:text="@string/placeholder_value"
                             android:textSize="17sp"
                             android:textStyle="bold" />
 
@@ -297,7 +298,7 @@
                             android:id="@+id/textFreq"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="--"
+                            android:text="@string/placeholder_value"
                             android:textSize="17sp"
                             android:textStyle="bold" />
 
@@ -343,20 +344,20 @@
                         android:id="@+id/radio5"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="5s" />
+                        android:text="@string/duration_5_seconds" />
 
                     <RadioButton
                         android:id="@+id/radio10"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="10s" />
+                        android:text="@string/duration_10_seconds" />
 
                     <RadioButton
                         android:id="@+id/radio20"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="20s" />
+                        android:text="@string/duration_20_seconds" />
                 </RadioGroup>
 
                 <EditText

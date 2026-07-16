@@ -10,10 +10,13 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.localconnect.speedtest.ble.BlePresenceAdvertiser
+import com.localconnect.speedtest.ble.AdvertiserRecoveryPolicy
 import com.localconnect.speedtest.ble.HostRequestRouter
 import com.localconnect.speedtest.model.ProfileStore
 import com.localconnect.speedtest.model.UserProfile
@@ -28,6 +31,7 @@ import com.localconnect.speedtest.model.UserProfile
 class PresenceService : Service() {
 
     private var advertiser: BlePresenceAdvertiser? = null
+    private val recoveryPolicy = AdvertiserRecoveryPolicy()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -57,24 +61,30 @@ class PresenceService : Service() {
         )
         // Re-arming on every start keeps the advertised profile fresh after edits.
         armAdvertiser()
-        // Some chipsets silently stop advertising (e.g. after serving a GATT read to a peer that
-        // fetched our profile), which makes us invisible on the other phone's radar even though the
-        // toggle is on. Periodically re-arm so the advertisement is never dead for long.
-        reArmHandler.removeCallbacks(reArmTick)
-        reArmHandler.postDelayed(reArmTick, RE_ARM_MS)
+        // The health probe preserves the chipset workaround without rebuilding a healthy
+        // advertiser every 20 seconds. See [healthTick] for the two recovery signals.
+        healthHandler.removeCallbacks(healthTick)
+        healthHandler.postDelayed(healthTick, HEALTH_PROBE_MS)
         return START_STICKY
     }
 
-    private val reArmHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val reArmTick = object : Runnable {
+    private val healthHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val healthTick = object : Runnable {
         override fun run() {
-            armAdvertiser()
-            reArmHandler.postDelayed(this, RE_ARM_MS)
+            advertiser?.let { adv ->
+                val snapshot = adv.healthSnapshot()
+                recoveryPolicy.recoveryReason(snapshot, SystemClock.elapsedRealtime())?.let { reason ->
+                    Log.w(TAG, "advertiser role=presence state=recovering reason=${reason.name.lowercase()}")
+                    recoveryPolicy.markRecoveryAttempt(snapshot)
+                    armAdvertiser()
+                }
+            }
+            healthHandler.postDelayed(this, HEALTH_PROBE_MS)
         }
     }
 
     override fun onDestroy() {
-        reArmHandler.removeCallbacks(reArmTick)
+        healthHandler.removeCallbacks(healthTick)
         advertiser?.stop()
         advertiser = null
         super.onDestroy()
@@ -150,7 +160,6 @@ class PresenceService : Service() {
     }
 
     private fun createChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
             NotificationChannel(
@@ -173,7 +182,8 @@ class PresenceService : Service() {
         private const val CHANNEL_REQUESTS = "requests"
         private const val NOTIF_ID_PRESENCE = 41
         private const val NOTIF_ID_REQUEST = 42
-        private const val RE_ARM_MS = 20_000L
+        private const val HEALTH_PROBE_MS = 2_000L
+        private const val TAG = "LocalConnect.BLE"
         const val ACTION_STOP = "stop"
 
         fun start(context: Context) {

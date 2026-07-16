@@ -3,7 +3,7 @@ package com.localconnect.speedtest.util
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 
 /** Shared photo decoding: size-aware sampling + EXIF orientation correction (ported from back). */
 object Images {
@@ -25,7 +25,6 @@ object Images {
 
     fun rotateByExif(path: String, bitmap: Bitmap): Bitmap {
         val orientation = runCatching {
-            @Suppress("DEPRECATION")
             ExifInterface(path).getAttributeInt(
                 ExifInterface.TAG_ORIENTATION,
                 ExifInterface.ORIENTATION_NORMAL,

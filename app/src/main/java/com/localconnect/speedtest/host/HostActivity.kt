@@ -361,7 +361,10 @@ class HostActivity : LocalizedActivity() {
             val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
             log.append("[").append(ts).append("] ").append(msg).append('\n')
             binding.textLog.text = log
-            binding.scrollLog.post { binding.scrollLog.fullScroll(View.FOCUS_DOWN) }
+            binding.textLog.post {
+                val bottom = (binding.textLog.layout?.height ?: 0) - binding.textLog.height
+                binding.textLog.scrollTo(0, bottom.coerceAtLeast(0))
+            }
         }
     }
 

@@ -48,6 +48,8 @@ class SpeedChartView @JvmOverloads constructor(
         textSize = 40f
         isFakeBoldText = true
     }
+    private val linePath = Path()
+    private val fillPath = Path()
 
     fun reset(expectedSamples: Int) {
         maxSamples = max(10, expectedSamples)
@@ -86,25 +88,25 @@ class SpeedChartView @JvmOverloads constructor(
 
         if (samples.size >= 2) {
             val stepX = chartW / (maxSamples - 1).coerceAtLeast(1)
-            val line = Path()
-            val fill = Path()
+            linePath.reset()
+            fillPath.reset()
             samples.forEachIndexed { i, v ->
                 val x = padLeft + stepX * i
                 val y = padTop + chartH * (1f - (v / yMax).coerceIn(0f, 1f))
                 if (i == 0) {
-                    line.moveTo(x, y)
-                    fill.moveTo(x, padTop + chartH)
-                    fill.lineTo(x, y)
+                    linePath.moveTo(x, y)
+                    fillPath.moveTo(x, padTop + chartH)
+                    fillPath.lineTo(x, y)
                 } else {
-                    line.lineTo(x, y)
-                    fill.lineTo(x, y)
+                    linePath.lineTo(x, y)
+                    fillPath.lineTo(x, y)
                 }
             }
             val lastX = padLeft + stepX * (samples.size - 1)
-            fill.lineTo(lastX, padTop + chartH)
-            fill.close()
-            canvas.drawPath(fill, fillPaint)
-            canvas.drawPath(line, linePaint)
+            fillPath.lineTo(lastX, padTop + chartH)
+            fillPath.close()
+            canvas.drawPath(fillPath, fillPaint)
+            canvas.drawPath(linePath, linePaint)
         }
 
         val current = samples.lastOrNull()

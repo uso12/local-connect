@@ -3,7 +3,6 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/black_1"
     android:orientation="vertical">
 
     <ScrollView
@@ -82,11 +81,11 @@
                     android:id="@+id/rowVitalName"
                     style="@style/LC.VitalsRow">
 
-                    <ImageView style="@style/LC.VitalsIcon" android:src="@drawable/ic_user" />
+                    <ImageView style="@style/LC.VitalsIcon" android:contentDescription="@null" android:src="@drawable/ic_user" />
 
                     <TextView android:id="@+id/textVitalName" style="@style/LC.VitalsValue" />
 
-                    <ImageView style="@style/LC.VitalsChevron" android:src="@drawable/ic_chevron_right" />
+                    <ImageView style="@style/LC.VitalsChevron" android:contentDescription="@null" android:src="@drawable/ic_chevron_right" />
                 </LinearLayout>
 
                 <View style="@style/LC.VitalsDivider" />
@@ -95,11 +94,11 @@
                     android:id="@+id/rowVitalWork"
                     style="@style/LC.VitalsRow">
 
-                    <ImageView style="@style/LC.VitalsIcon" android:src="@drawable/ic_wrench" />
+                    <ImageView style="@style/LC.VitalsIcon" android:contentDescription="@null" android:src="@drawable/ic_wrench" />
 
                     <TextView android:id="@+id/textVitalWork" style="@style/LC.VitalsValue" />
 
-                    <ImageView style="@style/LC.VitalsChevron" android:src="@drawable/ic_chevron_right" />
+                    <ImageView style="@style/LC.VitalsChevron" android:contentDescription="@null" android:src="@drawable/ic_chevron_right" />
                 </LinearLayout>
 
                 <View style="@style/LC.VitalsDivider" />
@@ -108,11 +107,11 @@
                     android:id="@+id/rowVitalCity"
                     style="@style/LC.VitalsRow">
 
-                    <ImageView style="@style/LC.VitalsIcon" android:src="@drawable/ic_map_pin" />
+                    <ImageView style="@style/LC.VitalsIcon" android:contentDescription="@null" android:src="@drawable/ic_map_pin" />
 
                     <TextView android:id="@+id/textVitalCity" style="@style/LC.VitalsValue" />
 
-                    <ImageView style="@style/LC.VitalsChevron" android:src="@drawable/ic_chevron_right" />
+                    <ImageView style="@style/LC.VitalsChevron" android:contentDescription="@null" android:src="@drawable/ic_chevron_right" />
                 </LinearLayout>
 
                 <View style="@style/LC.VitalsDivider" />
@@ -121,11 +120,11 @@
                     android:id="@+id/rowVitalGoal"
                     style="@style/LC.VitalsRow">
 
-                    <ImageView style="@style/LC.VitalsIcon" android:src="@drawable/ic_heart" />
+                    <ImageView style="@style/LC.VitalsIcon" android:contentDescription="@null" android:src="@drawable/ic_heart" />
 
                     <TextView android:id="@+id/textVitalGoal" style="@style/LC.VitalsValue" />
 
-                    <ImageView style="@style/LC.VitalsChevron" android:src="@drawable/ic_chevron_right" />
+                    <ImageView style="@style/LC.VitalsChevron" android:contentDescription="@null" android:src="@drawable/ic_chevron_right" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -169,6 +168,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/black_1"
+        android:baselineAligned="false"
         android:orientation="horizontal"
         android:paddingTop="11dp"
         android:paddingBottom="16dp">
@@ -185,6 +185,7 @@
             <ImageView
                 android:layout_width="22dp"
                 android:layout_height="22dp"
+                android:contentDescription="@null"
                 android:src="@drawable/ic_radar"
                 app:tint="@color/grey_3" />
 
@@ -209,6 +210,7 @@
             <ImageView
                 android:layout_width="22dp"
                 android:layout_height="22dp"
+                android:contentDescription="@null"
                 android:src="@drawable/ic_user"
                 app:tint="@color/violet_2" />
 

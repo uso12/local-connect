@@ -129,16 +129,16 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     private fun orientPickedBitmap(uri: android.net.Uri, bitmap: android.graphics.Bitmap): android.graphics.Bitmap {
         val orientation = runCatching {
             contentResolver.openInputStream(uri)?.use {
-                android.media.ExifInterface(it).getAttributeInt(
-                    android.media.ExifInterface.TAG_ORIENTATION,
-                    android.media.ExifInterface.ORIENTATION_NORMAL,
+                androidx.exifinterface.media.ExifInterface(it).getAttributeInt(
+                    androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                    androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL,
                 )
             }
-        }.getOrNull() ?: android.media.ExifInterface.ORIENTATION_NORMAL
+        }.getOrNull() ?: androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
         val degrees = when (orientation) {
-            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
             else -> 0f
         }
         return if (degrees == 0f) bitmap else android.graphics.Bitmap.createBitmap(
@@ -204,6 +204,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         super.onCreate(savedInstanceState)
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.imagePeerAvatar.clipToOutline = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         sessionCacheDir = File(cacheDir, "chat-session-${System.currentTimeMillis()}").apply { mkdirs() }
 

@@ -1,28 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- LocalConnect type scale. Source: design_files/tokens/typography.css -->
 <resources>
-    <style name="TextAppearance.LC.Display" parent="TextAppearance.Material3.HeadlineSmall">
-        <item name="android:textSize">28sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/white_2</item>
-        <item name="android:letterSpacing">-0.01</item>
-    </style>
-
     <style name="TextAppearance.LC.Title" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:textSize">20sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/white_2</item>
-    </style>
-
-    <style name="TextAppearance.LC.Body" parent="TextAppearance.Material3.BodyLarge">
-        <item name="android:textSize">16sp</item>
-        <item name="android:textColor">@color/white_1</item>
-        <item name="android:lineSpacingMultiplier">1.4</item>
-    </style>
-
-    <style name="TextAppearance.LC.Caption" parent="TextAppearance.Material3.BodySmall">
-        <item name="android:textSize">13sp</item>
-        <item name="android:textColor">@color/grey_1</item>
     </style>
 
     <style name="TextAppearance.LC.Eyebrow" parent="TextAppearance.Material3.LabelSmall">
@@ -31,11 +13,6 @@
         <item name="android:textAllCaps">true</item>
         <item name="android:letterSpacing">0.08</item>
         <item name="android:textColor">@color/violet_1</item>
-    </style>
-
-    <style name="TextAppearance.LC.Mono" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:fontFamily">monospace</item>
-        <item name="android:textColor">@color/white_1</item>
     </style>
 
     <!-- Buttons -->
@@ -80,6 +57,7 @@
         <item name="android:layout_width">19dp</item>
         <item name="android:layout_height">19dp</item>
         <item name="android:layout_marginEnd">14dp</item>
+        <item name="android:contentDescription">@null</item>
     </style>
     <style name="LC.SettingText" parent="">
         <item name="android:layout_width">0dp</item>
@@ -104,6 +82,7 @@
         <item name="android:layout_width">18dp</item>
         <item name="android:layout_height">18dp</item>
         <item name="android:layout_gravity">center_vertical</item>
+        <item name="android:contentDescription">@null</item>
     </style>
     <style name="LC.SettingDivider" parent="">
         <item name="android:layout_width">match_parent</item>
@@ -128,6 +107,7 @@
         <item name="android:layout_width">20dp</item>
         <item name="android:layout_height">20dp</item>
         <item name="android:tint">@color/grey_1</item>
+        <item name="android:contentDescription">@null</item>
     </style>
     <style name="LC.VitalsValue" parent="">
         <item name="android:layout_width">0dp</item>
@@ -143,6 +123,7 @@
         <item name="android:layout_width">18dp</item>
         <item name="android:layout_height">18dp</item>
         <item name="android:tint">@color/grey_3</item>
+        <item name="android:contentDescription">@null</item>
     </style>
     <style name="LC.VitalsDivider" parent="">
         <item name="android:layout_width">match_parent</item>

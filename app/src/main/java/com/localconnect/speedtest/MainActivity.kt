@@ -512,7 +512,7 @@ class MainActivity : LocalizedActivity() {
             !bluetoothEnabled() -> getString(R.string.radar_bt_off)
             peers.isEmpty() && discoverable -> getString(R.string.radar_scanning)
             peers.isEmpty() -> getString(R.string.radar_hint_enable)
-            else -> getString(R.string.radar_status_count, peers.size)
+            else -> resources.getQuantityString(R.plurals.radar_status_count, peers.size, peers.size)
         }
         binding.textRadarStatus.setTextColor(
             getColor(if (bluetoothEnabled()) R.color.grey_1 else R.color.status_warning)

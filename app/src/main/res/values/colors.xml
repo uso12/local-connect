@@ -23,16 +23,13 @@
     <!-- accent -->
     <color name="violet_1">#C7B9FF</color>  <!-- light accent — eyebrow labels -->
     <color name="violet_2">#8A6BFF</color>  <!-- primary accent -->
-    <color name="accent">#8A6BFF</color>
     <color name="accent_grad_start">#9D7BFF</color>
     <color name="accent_grad_end">#7A58F0</color>
-    <color name="accent_pressed">#7A58F0</color>
     <color name="accent_on">#FFFFFF</color>
 
     <!-- status -->
     <color name="status_success">#4ADE80</color>
     <color name="status_warning">#FBBF24</color>
-    <color name="status_danger">#FB7185</color>
 
     <!-- bubbles -->
     <color name="bubble_incoming">#1F1C28</color>
@@ -41,12 +38,10 @@
 
     <!-- misc -->
     <color name="chip_fill">#CC17151E</color>       <!-- rgba(23,21,30,0.8) -->
-    <color name="scrim_over_photo">#88000000</color>
     <color name="aurora">#478A6BFF</color>          <!-- rgba(138,107,255,0.28) -->
     <color name="aurora_edge">#008A6BFF</color>
     <color name="ripple_light">#22FFFFFF</color>
     <color name="media_placeholder">#22334155</color>   <!-- translucent slate behind loading media -->
-    <color name="media_label_scrim">#AA14111B</color>   <!-- label chip over media -->
     <color name="play_overlay">#22000000</color>        <!-- ▶ overlay on video tiles -->
     <color name="delete_dot">#CC2A2434</color>          <!-- x delete affordance -->
     <color name="progress_track">#55334155</color>      <!-- translucent track behind progress indicators -->

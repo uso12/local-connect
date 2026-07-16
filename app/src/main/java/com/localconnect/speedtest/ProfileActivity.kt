@@ -217,7 +217,7 @@ class ProfileActivity : LocalizedActivity() {
         binding = ActivityProfileBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        vitalsSheetView = layoutInflater.inflate(R.layout.sheet_edit_vitals, null)
+        vitalsSheetView = layoutInflater.inflate(R.layout.sheet_edit_vitals, binding.root, false)
         editName = vitalsSheetView.findViewById(R.id.editName)
         editAge = vitalsSheetView.findViewById(R.id.editAge)
         editEmoji = vitalsSheetView.findViewById(R.id.editEmoji)
@@ -240,7 +240,7 @@ class ProfileActivity : LocalizedActivity() {
 
         val profile = ProfileStore.load(this)
         editName.setText(profile.name)
-        if (profile.age > 0) editAge.setText(profile.age.toString())
+        if (profile.age > 0) editAge.setText(String.format(Locale.getDefault(), "%d", profile.age))
         editEmoji.setText(profile.emoji)
         editBio.setText(profile.bio)
         editInterests.setText(profile.interests)

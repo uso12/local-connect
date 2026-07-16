@@ -27,7 +27,8 @@ import java.io.File
 object ProfileCard {
 
     fun build(activity: Activity, profile: UserProfile?, extraMeta: String?, loadProgress: Int = 100): View {
-        val view = activity.layoutInflater.inflate(R.layout.dialog_profile_preview, null)
+        val parent = activity.findViewById<ViewGroup>(android.R.id.content)
+        val view = activity.layoutInflater.inflate(R.layout.dialog_profile_preview, parent, false)
         val avatar = view.findViewById<ImageView>(R.id.dialogAvatar)
         val emoji = view.findViewById<TextView>(R.id.dialogEmoji)
         val progress = view.findViewById<CircularProgressIndicator>(R.id.dialogLoadProgress)

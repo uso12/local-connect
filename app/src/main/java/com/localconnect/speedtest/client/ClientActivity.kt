@@ -698,7 +698,11 @@ class ClientActivity : LocalizedActivity() {
                             binding.textCardEmpty.visibility = View.VISIBLE
                         }
                     } else {
-                        binding.textConnStatus.text = getString(R.string.client_scan_found, nearbyHosts.size)
+                        binding.textConnStatus.text = resources.getQuantityString(
+                            R.plurals.client_scan_found,
+                            nearbyHosts.size,
+                            nearbyHosts.size,
+                        )
                         if (cleanMode) binding.cardStack.submit(nearbyHosts.values.toList())
                     }
                 }
@@ -943,19 +947,23 @@ class ClientActivity : LocalizedActivity() {
 
     private fun renderSignal(sig: WifiSignalMonitor.Signal?) {
         if (sig == null) {
-            binding.textRssi.text = "--"
+            binding.textRssi.text = getString(R.string.placeholder_value)
             binding.textRssi.setTextColor(Color.parseColor("#94A3B8"))
             binding.textLevel.text = getString(R.string.client_not_connected)
-            binding.textLink.text = "--"
-            binding.textFreq.text = "--"
+            binding.textLink.text = getString(R.string.placeholder_value)
+            binding.textFreq.text = getString(R.string.placeholder_value)
             return
         }
-        binding.textRssi.text = "${sig.rssiDbm} dBm"
+        binding.textRssi.text = getString(R.string.client_signal_dbm, sig.rssiDbm)
         binding.textRssi.setTextColor(rssiColor(sig.rssiDbm))
         val filled = if (sig.maxLevel <= 0) 0
         else ((sig.level.toDouble() / sig.maxLevel) * 4).roundToInt().coerceIn(0, 4) + 1
-        binding.textLevel.text = "#".repeat(filled) + "-".repeat(5 - filled)
-        binding.textLink.text = "${sig.linkSpeedMbps} Mbps"
+        binding.textLevel.text = getString(
+            R.string.client_signal_bars,
+            "#".repeat(filled),
+            "-".repeat(5 - filled),
+        )
+        binding.textLink.text = getString(R.string.client_signal_mbps, sig.linkSpeedMbps)
         binding.textFreq.text = when {
             sig.freqMhz in 2400..2500 -> "2.4 GHz"
             sig.freqMhz in 4900..5925 -> "5 GHz"
@@ -1041,7 +1049,7 @@ class ClientActivity : LocalizedActivity() {
             log = { msg -> runOnUiThread { binding.textConnStatus.text = msg } },
             onConnected = { host ->
                 runOnUiThread {
-                    binding.editIp.setText("Nearby: $host")
+                    binding.editIp.setText(getString(R.string.client_nearby_endpoint, host))
                     binding.textConnStatus.text = getString(R.string.client_nearby_requested, host)
                     binding.buttonDiscover.isEnabled = true
                 }

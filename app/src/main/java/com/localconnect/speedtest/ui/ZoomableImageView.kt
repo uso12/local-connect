@@ -1,5 +1,6 @@
 package com.localconnect.speedtest.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Matrix
 import android.graphics.RectF
@@ -55,8 +56,7 @@ class ZoomableImageView @JvmOverloads constructor(
         }
 
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-            onSingleTap?.invoke()
-            return true
+            return performClick()
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
@@ -137,9 +137,18 @@ class ZoomableImageView @JvmOverloads constructor(
         matrix_.postTranslate(dx, dy)
     }
 
+    // GestureDetector calls performClick only after confirming this was not a drag/double-tap;
+    // lint cannot follow that callback edge and otherwise asks us to click on every ACTION_UP.
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        onSingleTap?.invoke()
         return true
     }
 

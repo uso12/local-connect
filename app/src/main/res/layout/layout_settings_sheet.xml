@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@color/black_2"
-    android:paddingBottom="20dp">
+    android:paddingBottom="20dp"
+    tools:ignore="Overdraw">
 
     <!-- grab handle -->
     <View
@@ -25,7 +27,7 @@
 
     <!-- Discoverable -->
     <LinearLayout style="@style/LC.SettingRow">
-        <ImageView style="@style/LC.SettingIcon" android:src="@drawable/ic_radar" app:tint="@color/grey_1" />
+        <ImageView style="@style/LC.SettingIcon" android:contentDescription="@null" android:src="@drawable/ic_radar" app:tint="@color/grey_1" />
         <LinearLayout style="@style/LC.SettingText">
             <TextView style="@style/LC.SettingTitle" android:text="@string/settings_discoverable" />
             <TextView style="@style/LC.SettingSub" android:text="@string/settings_discoverable_sub" />
@@ -40,7 +42,7 @@
 
     <!-- Strict mode -->
     <LinearLayout style="@style/LC.SettingRow">
-        <ImageView style="@style/LC.SettingIcon" android:src="@drawable/ic_shield" app:tint="@color/grey_1" />
+        <ImageView style="@style/LC.SettingIcon" android:contentDescription="@null" android:src="@drawable/ic_shield" app:tint="@color/grey_1" />
         <LinearLayout style="@style/LC.SettingText">
             <TextView style="@style/LC.SettingTitle" android:text="@string/settings_strict" />
             <TextView style="@style/LC.SettingSub" android:text="@string/settings_strict_sub" />
@@ -56,12 +58,12 @@
     <!-- Language -->
     <LinearLayout android:id="@+id/rowLanguage" style="@style/LC.SettingRow"
         android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
-        <ImageView style="@style/LC.SettingIcon" android:src="@drawable/ic_languages" app:tint="@color/grey_1" />
+        <ImageView style="@style/LC.SettingIcon" android:contentDescription="@null" android:src="@drawable/ic_languages" app:tint="@color/grey_1" />
         <LinearLayout style="@style/LC.SettingText">
             <TextView style="@style/LC.SettingTitle" android:text="@string/settings_language" />
             <TextView android:id="@+id/textLanguageValue" style="@style/LC.SettingSub" />
         </LinearLayout>
-        <ImageView style="@style/LC.SettingChevron" android:src="@drawable/ic_chevron_right" app:tint="@color/grey_3" />
+        <ImageView style="@style/LC.SettingChevron" android:contentDescription="@null" android:src="@drawable/ic_chevron_right" app:tint="@color/grey_3" />
     </LinearLayout>
 
     <View style="@style/LC.SettingDivider" />
@@ -69,7 +71,7 @@
     <!-- Diagnostics (DEV entrance — always kept) -->
     <LinearLayout android:id="@+id/rowDiagnostics" style="@style/LC.SettingRow"
         android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
-        <ImageView style="@style/LC.SettingIcon" android:src="@drawable/ic_wrench" app:tint="@color/grey_1" />
+        <ImageView style="@style/LC.SettingIcon" android:contentDescription="@null" android:src="@drawable/ic_wrench" app:tint="@color/grey_1" />
         <LinearLayout style="@style/LC.SettingText">
             <TextView style="@style/LC.SettingTitle" android:text="@string/settings_diagnostics" />
             <TextView style="@style/LC.SettingSub" android:text="@string/settings_diagnostics_sub" />
@@ -84,9 +86,9 @@
             android:paddingVertical="3dp"
             android:text="@string/settings_dev"
             android:textColor="@color/status_warning"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:fontFamily="monospace"
             android:textStyle="bold" />
-        <ImageView style="@style/LC.SettingChevron" android:src="@drawable/ic_chevron_right" app:tint="@color/grey_3" />
+        <ImageView style="@style/LC.SettingChevron" android:contentDescription="@null" android:src="@drawable/ic_chevron_right" app:tint="@color/grey_3" />
     </LinearLayout>
 </LinearLayout>
