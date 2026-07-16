@@ -345,4 +345,6 @@
     <string name="ble_sent_payload">BLE 发送%1$s（%2$dB）给 %3$s</string>
     <string name="ble_pairing_code_host">BLE 配对确认码 %1$s（%2$s）</string>
     <string name="ble_ecdh_failed">BLE ECDH 失败：%1$s</string>
+    <string name="ble_profile_progress">正在读取对方资料：%1$dB</string>
+    <string name="ble_grant_rejected">拒绝了未授权的凭据请求（%1$s）</string>
 </resources>

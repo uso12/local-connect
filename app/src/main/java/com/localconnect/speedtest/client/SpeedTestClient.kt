@@ -14,7 +14,10 @@ import kotlin.math.abs
  * 客户端测速逻辑。所有方法均为挂起函数，内部切到 IO 线程。
  * onTick 回调在 IO 线程触发（约每 200ms 一次），UI 层负责切主线程。
  */
-class SpeedTestClient(private val hostIp: String) {
+class SpeedTestClient(
+    private val hostIp: String,
+    private val tcpPort: Int = Protocol.TCP_PORT,
+) {
 
     data class PingStats(
         val minMs: Double,
@@ -26,7 +29,7 @@ class SpeedTestClient(private val hostIp: String) {
     private fun connect(): Socket {
         val socket = Socket()
         socket.tcpNoDelay = true
-        socket.connect(InetSocketAddress(hostIp, Protocol.TCP_PORT), Protocol.CONNECT_TIMEOUT_MS)
+        socket.connect(InetSocketAddress(hostIp, tcpPort), Protocol.CONNECT_TIMEOUT_MS)
         socket.soTimeout = 8000
         return socket
     }

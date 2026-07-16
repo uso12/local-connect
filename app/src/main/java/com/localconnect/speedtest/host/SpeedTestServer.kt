@@ -3,6 +3,7 @@ package com.localconnect.speedtest.host
 import android.content.Context
 import com.localconnect.speedtest.R
 import com.localconnect.speedtest.net.Protocol
+import com.localconnect.speedtest.transport.SessionPorts
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -24,6 +25,7 @@ import kotlin.concurrent.thread
 class SpeedTestServer(
     private val context: Context,
     private val deviceName: String,
+    private val ports: SessionPorts = SessionPorts(),
     private val onLog: (String) -> Unit,
     private val onSpeed: (Double) -> Unit,
 ) {
@@ -55,8 +57,11 @@ class SpeedTestServer(
                 socket.receive(pkt)
                 val msg = String(pkt.data, 0, pkt.length)
                 if (msg == Protocol.DISCOVER_MSG) {
-                    val reply =
-                        (Protocol.HOST_PREFIX + deviceName + "|" + Protocol.TCP_PORT).toByteArray()
+                    val reply = (
+                        Protocol.HOST_PREFIX + deviceName +
+                            "|${ports.speedPort}|${ports.signalPort}|${ports.chatPort}" +
+                            "|${ports.audioPort}|${ports.videoPort}"
+                        ).toByteArray()
                     socket.send(DatagramPacket(reply, reply.size, pkt.address, pkt.port))
                     onLog(context.getString(R.string.server_discovery_request, pkt.address.hostAddress))
                 }
@@ -68,8 +73,8 @@ class SpeedTestServer(
 
     private fun tcpLoop() {
         try {
-            val server = ServerSocket(Protocol.TCP_PORT).also { tcpSocket = it }
-            onLog(context.getString(R.string.server_speed_started, Protocol.TCP_PORT))
+            val server = ServerSocket(ports.speedPort).also { tcpSocket = it }
+            onLog(context.getString(R.string.server_speed_started, ports.speedPort))
             while (running) {
                 val client = server.accept()
                 thread(name = "lc-session", isDaemon = true) { handle(client) }

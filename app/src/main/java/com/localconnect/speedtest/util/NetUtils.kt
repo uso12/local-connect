@@ -3,6 +3,7 @@ package com.localconnect.speedtest.util
 import android.content.Context
 import android.net.wifi.WifiManager
 import com.localconnect.speedtest.net.Protocol
+import com.localconnect.speedtest.transport.SessionPorts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.DatagramPacket
@@ -14,6 +15,11 @@ import java.net.SocketTimeoutException
 import java.util.Locale
 
 object NetUtils {
+    data class HostEndpoint(
+        val ip: String,
+        val ports: SessionPorts,
+    )
+
 
     /** 枚举本机所有 IPv4 地址，返回 (接口名, IP) 列表 */
     fun localIps(): List<Pair<String, String>> {
@@ -54,6 +60,9 @@ object NetUtils {
      * 找不到则返回 null（此时可提示用户手动填网关 IP）。
      */
     suspend fun discoverHost(context: Context, timeoutMs: Long = 4000): String? =
+        discoverHostEndpoint(context, timeoutMs)?.ip
+
+    suspend fun discoverHostEndpoint(context: Context, timeoutMs: Long = 4000): HostEndpoint? =
         withContext(Dispatchers.IO) {
             try {
                 DatagramSocket().use { socket ->
@@ -79,7 +88,8 @@ object NetUtils {
                             socket.receive(pkt)
                             val msg = String(pkt.data, 0, pkt.length)
                             if (msg.startsWith(Protocol.HOST_PREFIX)) {
-                                return@withContext pkt.address.hostAddress
+                                val sourceIp = pkt.address.hostAddress
+                                if (sourceIp != null) return@withContext parseHostReply(sourceIp, msg)
                             }
                         } catch (_: SocketTimeoutException) {
                         }
@@ -90,4 +100,17 @@ object NetUtils {
                 null
             }
         }
+
+    private fun parseHostReply(sourceIp: String, msg: String): HostEndpoint {
+        val parts = msg.removePrefix(Protocol.HOST_PREFIX).split('|')
+        val speedPort = parts.getOrNull(1)?.toIntOrNull() ?: Protocol.TCP_PORT
+        val ports = SessionPorts(
+            speedPort = speedPort,
+            signalPort = parts.getOrNull(2)?.toIntOrNull() ?: SessionPorts().signalPort,
+            chatPort = parts.getOrNull(3)?.toIntOrNull() ?: SessionPorts().chatPort,
+            audioPort = parts.getOrNull(4)?.toIntOrNull() ?: SessionPorts().audioPort,
+            videoPort = parts.getOrNull(5)?.toIntOrNull() ?: SessionPorts().videoPort,
+        )
+        return HostEndpoint(sourceIp, ports)
+    }
 }

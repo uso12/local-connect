@@ -3,6 +3,7 @@ package com.localconnect.speedtest.moderation
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import java.text.Normalizer
 
 /**
  * M4 baseline moderator.
@@ -16,6 +17,8 @@ object KeywordModerator : ContentModerator {
     @Volatile
     var strictMode: Boolean = true
 
+    private const val MIN_AUDIO_BYTES = 1024
+
     private val blockWords = listOf(
         "去死", "傻逼", "贱人", "废物",
         "强奸", "迷奸", "未成年裸", "偷拍视频",
@@ -28,10 +31,10 @@ object KeywordModerator : ContentModerator {
     )
 
     override suspend fun analyzeText(text: String): ContentModerator.Verdict {
-        val t = text.lowercase()
+        val t = normalizeText(text)
         if (blockWords.any { t.contains(it) }) return ContentModerator.Verdict.BLOCK
         if (suspiciousWords.any { t.contains(it) }) return ContentModerator.Verdict.SUSPICIOUS
-        if (strictMode && Regex("(vx|v信|微信|qq|电报|telegram|tg)[:： ]?\\w{4,}").containsMatchIn(t)) {
+        if (strictMode && Regex("(vx|v信|微信|qq|电报|telegram|tg)\\w{4,}").containsMatchIn(t)) {
             return ContentModerator.Verdict.SUSPICIOUS
         }
         return ContentModerator.Verdict.OK
@@ -46,8 +49,34 @@ object KeywordModerator : ContentModerator {
         }
     }
 
-    override suspend fun analyzeAudio(bytes: ByteArray): ContentModerator.Verdict =
-        ContentModerator.Verdict.OK
+    override suspend fun analyzeAudio(bytes: ByteArray): ContentModerator.Verdict {
+        if (bytes.size < MIN_AUDIO_BYTES) return ContentModerator.Verdict.BLOCK
+        val looksLikeM4a = bytes.take(16).toByteArray().toString(Charsets.ISO_8859_1).contains("ftyp")
+        if (!looksLikeM4a) return ContentModerator.Verdict.SUSPICIOUS
+        // Until ASR is wired in, strict mode treats voice content as untrusted instead of pretending it passed.
+        return if (strictMode) ContentModerator.Verdict.SUSPICIOUS else ContentModerator.Verdict.OK
+    }
+
+    private fun normalizeText(text: String): String {
+        val normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
+        return buildString(normalized.length) {
+            for (ch in normalized) {
+                if (!ch.isWhitespace() && !ch.isInvisibleFormatChar() &&
+                    ch !in "·,，.。:：;；!！?？_-/\\|()（）[]【】{}<>《》\"'“”‘’"
+                ) {
+                    append(ch)
+                }
+            }
+        }
+    }
+
+    /**
+     * Zero-width space/joiner/non-joiner, BOM, directional marks, etc. — Unicode category
+     * Cf ("format"). None of these are whitespace by Character.isWhitespace()'s definition,
+     * so a wordlist term split with e.g. U+200B between characters would otherwise survive
+     * normalization untouched and defeat the substring match below.
+     */
+    private fun Char.isInvisibleFormatChar(): Boolean = Character.getType(this) == Character.FORMAT.toInt()
 
     private fun skinExposureScore(src: Bitmap): Double {
         val maxSide = maxOf(src.width, src.height)

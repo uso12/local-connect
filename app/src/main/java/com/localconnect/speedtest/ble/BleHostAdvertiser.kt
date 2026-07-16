@@ -15,6 +15,7 @@ import android.bluetooth.le.BluetoothLeAdvertiser
 import android.content.Context
 import android.os.ParcelUuid
 import com.localconnect.speedtest.R
+import com.localconnect.speedtest.transport.SessionPorts
 import org.json.JSONObject
 import java.security.KeyPair
 import java.util.concurrent.ConcurrentHashMap
@@ -47,15 +48,34 @@ class BleHostAdvertiser(
     private val sessionKeys = ConcurrentHashMap<String, ByteArray>()
     private val profileOffsets = ConcurrentHashMap<String, Int>()
 
+    @Volatile
+    private var allowedNonce: ByteArray? = null
+
+    @Volatile
+    private var allowanceArmedAt = 0L
+
+    @Volatile
+    private var allowanceConsumed = false
+
     @SuppressLint("MissingPermission")
     fun start(
         displayName: String,
         ssid: String,
         passphrase: String,
         hostIp: String,
+        ports: SessionPorts,
         previewJson: String,
+        /**
+         * One-shot credential grant: when set, only the requester who presented this nonce in the
+         * consent request can complete the key exchange and read the Wi-Fi credentials — and only
+         * once, within [ALLOWANCE_TTL_MS]. Null = diagnostics mode (open, legacy behavior).
+         */
+        grantNonce: String? = null,
     ) {
         stop()
+        allowedNonce = grantNonce?.let { runCatching { PeerIdentity.hexToBytes(it) }.getOrNull() }
+        allowanceArmedAt = System.currentTimeMillis()
+        allowanceConsumed = false
         val adapter = btManager.adapter
         if (adapter == null || !adapter.isEnabled) {
             onLog(context.getString(R.string.ble_bluetooth_off_advertise))
@@ -66,10 +86,10 @@ class BleHostAdvertiser(
             put("pass", passphrase)
             put("ip", hostIp)
             put("name", displayName)
-        }.toString().toByteArray(Charsets.UTF_8)
+        }.also { ports.putInto(it) }.toString().toByteArray(Charsets.UTF_8)
         profileJson = previewJson.toByteArray(Charsets.UTF_8)
         legacyProfileJson = runCatching {
-            JSONObject(previewJson).apply { remove("avatar") }.toString().toByteArray(Charsets.UTF_8)
+            stripLegacyProfile(previewJson).toByteArray(Charsets.UTF_8)
         }.getOrDefault(profileJson)
         keyPair = BleCrypto.newKeyPair()
         sessionKeys.clear()
@@ -149,7 +169,7 @@ class BleHostAdvertiser(
                 .setIncludeDeviceName(false)
                 .build()
             val scanResponse = AdvertiseData.Builder()
-                .addServiceData(ParcelUuid(BleConstants.SERVICE_UUID), truncateName(displayName))
+                .addServiceData(ParcelUuid(BleConstants.SERVICE_UUID), PeerIdentity.pack(context, displayName))
                 .build()
             val cb = object : AdvertiseCallback() {
                 override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
@@ -231,6 +251,11 @@ class BleHostAdvertiser(
                     source.copyOfRange(offset, source.size)
                 }
                 gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
+                // One-shot: the armed grant is spent on the first successful credential read;
+                // no further key exchanges will be honored for this hosting session.
+                if (characteristic.uuid == BleConstants.SECURE_CRED_CHAR_UUID && allowedNonce != null) {
+                    allowanceConsumed = true
+                }
                 if (offset == 0) {
                     val what = when (characteristic.uuid) {
                         BleConstants.PROFILE_CHAR_UUID -> context.getString(R.string.ble_kind_profile)
@@ -241,7 +266,10 @@ class BleHostAdvertiser(
                     }
                     onLog(context.getString(R.string.ble_sent_payload, what, source.size, device.address))
                 }
-            } catch (_: SecurityException) {
+            } catch (_: Throwable) {
+                runCatching {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, ByteArray(0))
+                }
             }
         }
 
@@ -255,64 +283,128 @@ class BleHostAdvertiser(
             offset: Int,
             value: ByteArray,
         ) {
-            if (characteristic.uuid == BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID) {
-                val nextOffset = if (value.size >= 4) {
-                    ((value[0].toInt() and 0xff) shl 24) or
-                        ((value[1].toInt() and 0xff) shl 16) or
-                        ((value[2].toInt() and 0xff) shl 8) or
-                        (value[3].toInt() and 0xff)
-                } else {
-                    0
+            try {
+                if (characteristic.uuid == BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID) {
+                    val nextOffset = if (value.size >= 4) {
+                        ((value[0].toInt() and 0xff) shl 24) or
+                            ((value[1].toInt() and 0xff) shl 16) or
+                            ((value[2].toInt() and 0xff) shl 8) or
+                            (value[3].toInt() and 0xff)
+                    } else {
+                        0
+                    }
+                    profileOffsets[device.address] = nextOffset.coerceAtLeast(0)
+                    if (responseNeeded) {
+                        gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, ByteArray(0))
+                    }
+                    return
                 }
-                profileOffsets[device.address] = nextOffset.coerceAtLeast(0)
+                if (characteristic.uuid != BleConstants.CLIENT_KEY_CHAR_UUID || offset != 0) {
+                    if (responseNeeded) {
+                        gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, ByteArray(0))
+                    }
+                    return
+                }
+                // Credential grant gate: v2 payloads carry [0x02][8B nonce][public key]. When a
+                // grant nonce is armed (on-demand host), the nonce must match the consented
+                // request, be unconsumed, and be fresh — anyone else nearby gets GATT_FAILURE
+                // instead of a key exchange. Legacy raw-key writes only pass in diagnostics mode.
+                var keyBytes = value
+                val gate = allowedNonce
+                var nonceOk = gate == null
+                if (value.isNotEmpty() && value[0] == BleConstants.CLIENT_KEY_VERSION && value.size > 1 + NONCE_BYTES) {
+                    val nonce = value.copyOfRange(1, 1 + NONCE_BYTES)
+                    keyBytes = value.copyOfRange(1 + NONCE_BYTES, value.size)
+                    if (gate != null) nonceOk = nonce.contentEquals(gate)
+                }
+                val fresh = gate == null ||
+                    (!allowanceConsumed && System.currentTimeMillis() - allowanceArmedAt < ALLOWANCE_TTL_MS)
+                if (!nonceOk || !fresh) {
+                    onLog(context.getString(R.string.ble_grant_rejected, device.address))
+                    if (responseNeeded) {
+                        gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, ByteArray(0))
+                    }
+                    return
+                }
+                val local = keyPair
+                val ok = try {
+                    if (local == null) false
+                    else {
+                        val aesKey = BleCrypto.deriveAesKey(local, keyBytes)
+                        sessionKeys[device.address] = aesKey
+                        onLog(
+                            context.getString(
+                                R.string.ble_pairing_code_host,
+                                BleCrypto.pairingCode(aesKey),
+                                device.address,
+                            ),
+                        )
+                        true
+                    }
+                } catch (e: Exception) {
+                    onLog(context.getString(R.string.ble_ecdh_failed, e.message ?: e.javaClass.simpleName))
+                    false
+                }
                 if (responseNeeded) {
-                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, ByteArray(0))
-                }
-                return
-            }
-            if (characteristic.uuid != BleConstants.CLIENT_KEY_CHAR_UUID || offset != 0) {
-                if (responseNeeded) {
-                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, ByteArray(0))
-                }
-                return
-            }
-            val local = keyPair
-            val ok = try {
-                if (local == null) false
-                else {
-                    val aesKey = BleCrypto.deriveAesKey(local, value)
-                    sessionKeys[device.address] = aesKey
-                    onLog(
-                        context.getString(
-                            R.string.ble_pairing_code_host,
-                            BleCrypto.pairingCode(aesKey),
-                            device.address,
-                        ),
+                    gattServer?.sendResponse(
+                        device,
+                        requestId,
+                        if (ok) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE,
+                        offset,
+                        ByteArray(0),
                     )
-                    true
                 }
-            } catch (e: Exception) {
-                onLog(context.getString(R.string.ble_ecdh_failed, e.message ?: e.javaClass.simpleName))
-                false
-            }
-            if (responseNeeded) {
-                gattServer?.sendResponse(
-                    device,
-                    requestId,
-                    if (ok) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE,
-                    offset,
-                    ByteArray(0),
-                )
+            } catch (_: Throwable) {
+                if (responseNeeded) {
+                    runCatching {
+                        gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, ByteArray(0))
+                    }
+                }
             }
         }
     }
 
-    /** UTF-8 安全截断：中文昵称不会被截出半个字符 */
-    private fun truncateName(name: String): ByteArray {
-        var s = name
-        while (s.isNotEmpty() && s.toByteArray(Charsets.UTF_8).size > BleConstants.MAX_NAME_BYTES) {
+    /**
+     * toPreviewJson() 的字段截断是按 UTF-16 code unit 计数（.take(n)），不是按字节，
+     * 所以一份填满的中文资料即便去掉所有媒体/prompt 音频，仍可能超过 ATT 512B 硬上限
+     * （例如仅 1 条 prompt 回答就能实测超限）。这里在去媒体之后，按字节预算逐步丢弃
+     * 次要文字字段，最后对 name 做硬性 UTF-8 字节截断兜底，保证结果始终 ≤ 预算。
+     */
+    private fun stripLegacyProfile(json: String): String {
+        val obj = JSONObject(json)
+        obj.remove("avatar")
+        obj.remove("media")
+        obj.remove("blocks")
+        obj.remove("prompts")
+        val optionalFields = arrayOf("bio", "interests", "school", "work", "lookingFor", "faith")
+        for (field in optionalFields) {
+            if (byteSize(obj) <= LEGACY_PROFILE_MAX_BYTES) break
+            obj.remove(field)
+        }
+        if (byteSize(obj) > LEGACY_PROFILE_MAX_BYTES) {
+            obj.put("name", truncateUtf8Bytes(obj.optString("name"), NAME_FALLBACK_MAX_BYTES))
+        }
+        return obj.toString()
+    }
+
+    private fun byteSize(obj: JSONObject): Int = obj.toString().toByteArray(Charsets.UTF_8).size
+
+    /** UTF-8 安全截断，供任意字段的最后兜底使用 */
+    private fun truncateUtf8Bytes(value: String, maxBytes: Int): String {
+        var s = value
+        while (s.isNotEmpty() && s.toByteArray(Charsets.UTF_8).size > maxBytes) {
             s = s.dropLast(1)
         }
-        return s.ifBlank { "?" }.toByteArray(Charsets.UTF_8)
+        return s
+    }
+
+    companion object {
+        /** GATT 单次响应留出协议余量，避免撞上 ATT 512B 上限 */
+        private const val LEGACY_PROFILE_MAX_BYTES = 480
+        private const val NAME_FALLBACK_MAX_BYTES = 24
+        private const val NONCE_BYTES = 8
+
+        /** An armed credential grant expires if the requester doesn't claim it in time. */
+        private const val ALLOWANCE_TTL_MS = 120_000L
     }
 }

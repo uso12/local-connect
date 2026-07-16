@@ -8,8 +8,8 @@ package com.localconnect.speedtest.moderation
  *  - 图片/视频抽帧：TFLite 图像分类（NSFW/暴力检测）
  *  - 音频：先经端侧 ASR 转文本再走文本审查
  *
- * 当前测速阶段仅使用 [NoopModerator] 占位，保证上层收发管线
- * 从一开始就以"消息必须先过审查器"的结构编写，后续替换实现即可。
+ * 当前 V4 使用 [KeywordModerator] 规则基线；[NoopModerator] 仅保留给测试/实验分支。
+ * 上层收发管线从一开始就按"消息必须先过审查器"的结构编写，后续替换实现即可。
  */
 interface ContentModerator {
 

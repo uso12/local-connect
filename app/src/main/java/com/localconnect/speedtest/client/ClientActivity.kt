@@ -126,7 +126,7 @@ class ClientActivity : LocalizedActivity() {
 
     override fun onDestroy() {
         wifiDirect?.stop()
-        groupJoiner?.release()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) groupJoiner?.release()
         bleScanner?.release()
         signalChannel?.stop()
         NearbyTransport.stop()

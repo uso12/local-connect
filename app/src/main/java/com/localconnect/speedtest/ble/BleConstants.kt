@@ -27,8 +27,17 @@ object BleConstants {
     /** 只读特征：用 ECDH 派生密钥 AES-GCM 加密后的 Wi-Fi Direct 入群凭证 */
     val SECURE_CRED_CHAR_UUID: UUID = UUID.fromString("c0de0006-1c0a-4b5e-9d2a-3c4d5e6f7a8b")
 
+    /**
+     * 可写特征：客户端写入即"请你当主机"。presence 广播（无 Wi-Fi 群）收到后按需建群并发凭据，
+     * 从而实现"双方都只 presence 广播、连接时才临时协商谁当主机"。
+     */
+    val HOST_REQUEST_CHAR_UUID: UUID = UUID.fromString("c0de0009-1c0a-4b5e-9d2a-3c4d5e6f7a8b")
+
     /** ScanResponse ServiceData 里昵称的最大字节数（31B 预算内的安全值） */
     const val MAX_NAME_BYTES = 18
+
+    /** CLIENT_KEY 写入的 v2 版式：[版本][8B 请求 nonce][X.509 公钥]，把凭据发放绑定到已同意的请求 */
+    const val CLIENT_KEY_VERSION: Byte = 0x02
 
     /** GATT 单次响应留出协议余量，避免撞上 ATT 512B 上限 */
     const val PROFILE_CHUNK_BYTES = 480

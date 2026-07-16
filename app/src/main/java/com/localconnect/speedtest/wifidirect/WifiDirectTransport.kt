@@ -30,6 +30,7 @@ class WifiDirectTransport(
         onLog("Wi-Fi Direct channel disconnected.")
     }
     private val handler = Handler(Looper.getMainLooper())
+    private val wifiRestore = WifiRestoreHelper(appContext, onLog)
 
     private var receiverRegistered = false
     private var autoConnect = false
@@ -122,6 +123,7 @@ class WifiDirectTransport(
         isHostRole = true
         generateSessionCredentials()
         if (!preflight()) return
+        wifiRestore.rememberCurrentWifi()
         register()
         clearStaleP2pState { createGroupWithRetry() }
     }
@@ -129,6 +131,7 @@ class WifiDirectTransport(
     fun discoverAndConnect() {
         isHostRole = false
         if (!preflight()) return
+        wifiRestore.rememberCurrentWifi()
         register()
         autoConnect = true
         connectingTo = null
@@ -150,6 +153,7 @@ class WifiDirectTransport(
         autoConnect = false
         connectingTo = null
         groupReady = false
+        wifiRestore.restoreAfterPair()
     }
 
     /** Fail fast with an actionable message instead of a SecurityException or silent BUSY. */
@@ -276,8 +280,8 @@ class WifiDirectTransport(
                     } else {
                         "unknown"
                     }
-                    onLog("Group info: name '${group.networkName}', passphrase " +
-                        "'${group.passphrase}', frequency $freq")
+                    // Never log the passphrase — the diagnostics log is user-visible/exportable.
+                    onLog("Group info: name '${group.networkName}', frequency $freq")
                 }
             }
         } catch (_: SecurityException) {
@@ -358,6 +362,10 @@ class WifiDirectTransport(
     private fun requestConnectionInfo() {
         manager?.requestConnectionInfo(channel) { info ->
             if (!info.groupFormed) {
+                if (groupReady) {
+                    groupReady = false
+                    wifiRestore.restoreAfterPair()
+                }
                 if (isHostRole || connectingTo != null) {
                     onLog("No Wi-Fi Direct group formed yet.")
                 }

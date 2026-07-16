@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import com.localconnect.speedtest.R
+import com.localconnect.speedtest.transport.SessionPorts
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.security.KeyPair
@@ -29,7 +30,8 @@ class BleScanner(
     private val context: Context,
     private val onLog: (String) -> Unit,
 ) {
-    data class NearbyHost(val name: String, val rssi: Int, val device: BluetoothDevice)
+    /** [peerId]: stable install id from the advertisement ("" for legacy peers). */
+    data class NearbyHost(val name: String, val peerId: String, val rssi: Int, val device: BluetoothDevice)
 
     /** 一次 GATT 会话读回的完整信息，任一字段可能为 null（对方版本旧或读取失败）。 */
     data class HostInfo(
@@ -37,6 +39,7 @@ class BleScanner(
         val ssid: String?,
         val pass: String?,
         val ip: String?,
+        val ports: SessionPorts,
         val pairingCode: String?,
     )
 
@@ -47,20 +50,43 @@ class BleScanner(
     private var scanCallback: ScanCallback? = null
     private var gatt: BluetoothGatt? = null
 
+    private var scanAutoStop: Runnable? = null
+
     @SuppressLint("MissingPermission")
     fun scan(durationMs: Long, onFound: (NearbyHost) -> Unit, onDone: () -> Unit) {
+        if (!startScan(onFound)) {
+            onDone()
+            return
+        }
+        onLog(context.getString(R.string.ble_scanning, durationMs / 1000))
+        val auto = Runnable {
+            stopScan()
+            onDone()
+        }
+        scanAutoStop = auto
+        handler.postDelayed(auto, durationMs)
+    }
+
+    /**
+     * Continuous scan (no auto-stop) for the proximity meter — SCAN_MODE_LOW_LATENCY re-reports
+     * each device's fresh RSSI as it re-advertises, so RSSI tracks distance in near real time.
+     * Caller stops via [stopScan]. Returns false if BLE is unavailable.
+     */
+    @SuppressLint("MissingPermission")
+    fun scanLive(onFound: (NearbyHost) -> Unit): Boolean = startScan(onFound)
+
+    @SuppressLint("MissingPermission")
+    private fun startScan(onFound: (NearbyHost) -> Unit): Boolean {
         stopScan()
         val adapter = btManager.adapter
         if (adapter == null || !adapter.isEnabled) {
             onLog(context.getString(R.string.ble_bluetooth_off_scan))
-            onDone()
-            return
+            return false
         }
         val leScanner = adapter.bluetoothLeScanner
         if (leScanner == null) {
             onLog(context.getString(R.string.ble_scanner_unavailable))
-            onDone()
-            return
+            return false
         }
         scanner = leScanner
         val filter = ScanFilter.Builder()
@@ -68,14 +94,16 @@ class BleScanner(
             .build()
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .build()
         val cb = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val nameBytes = result.scanRecord
+                // Scan responses (which carry id+name) are occasionally missed — report empty
+                // fields then, never a placeholder: fabricated names used to clone radar entries.
+                val payload = result.scanRecord
                     ?.getServiceData(ParcelUuid(BleConstants.SERVICE_UUID))
-                val name = nameBytes?.toString(Charsets.UTF_8)?.ifBlank { null }
-                    ?: context.getString(R.string.profile_unknown_user)
-                onFound(NearbyHost(name, result.rssi, result.device))
+                val info = PeerIdentity.unpack(payload)
+                onFound(NearbyHost(info.name, info.peerId, result.rssi, result.device))
             }
 
             override fun onScanFailed(errorCode: Int) {
@@ -83,23 +111,21 @@ class BleScanner(
             }
         }
         scanCallback = cb
-        try {
+        return try {
             leScanner.startScan(listOf(filter), settings, cb)
-            onLog(context.getString(R.string.ble_scanning, durationMs / 1000))
+            true
         } catch (e: SecurityException) {
             onLog(context.getString(R.string.ble_scan_permission_missing, e.message ?: e.javaClass.simpleName))
-            onDone()
-            return
+            false
         }
-        handler.postDelayed({
-            stopScan()
-            onDone()
-        }, durationMs)
     }
 
     @SuppressLint("MissingPermission")
     fun stopScan() {
-        handler.removeCallbacksAndMessages(null)
+        // Remove only the scan's own auto-stop — removeCallbacksAndMessages(null) used to nuke the
+        // GATT operation watchdogs too, letting a dead-address connect hang unguarded.
+        scanAutoStop?.let { handler.removeCallbacks(it) }
+        scanAutoStop = null
         try {
             scanCallback?.let { scanner?.stopScan(it) }
         } catch (_: Exception) {
@@ -113,26 +139,164 @@ class BleScanner(
     private var pendingProfile: String? = null
     private var pendingProfileBytes = ByteArrayOutputStream()
     private var pendingProfileOffset = 0
+    private var nextProfileProgressLog = PROFILE_PROGRESS_STEP
     private var pendingKeyPair: KeyPair? = null
     private var pendingAesKey: ByteArray? = null
     private var pendingPairingCode: String? = null
     private var onInfo: ((HostInfo) -> Unit)? = null
+    private var onProfileProgress: ((Int) -> Unit)? = null
+
+    // Alternate short GATT sessions used by the radar / on-demand connect flow.
+    private var profileOnly = false
+    private var onProfileOnly: ((String?) -> Unit)? = null
+    private var hostRequestMode = false
+    private var hostRequestPayload: ByteArray = byteArrayOf(1)
+    private var hostRequestFellBack = false
+    private var onHostRequestDone: ((Boolean) -> Unit)? = null
+    private var skipProfile = false
+    private var sessionNonce: String? = null
+    private var opWatchdog: Runnable? = null
+
+    /**
+     * connectGatt to an address that stopped advertising doesn't fail fast — some stacks sit for
+     * 30+ seconds before reporting DISCONNECTED, which starves every queue behind it. Watchdog
+     * force-closes the session and reports failure so callers keep moving.
+     */
+    private fun armWatchdog(timeoutMs: Long, onTimeout: () -> Unit) {
+        opWatchdog?.let { handler.removeCallbacks(it) }
+        val r = Runnable {
+            if (!finished) {
+                runCatching { closeGatt() }
+                onTimeout()
+            }
+        }
+        opWatchdog = r
+        handler.postDelayed(r, timeoutMs)
+    }
+
+    private fun clearWatchdog() {
+        opWatchdog?.let { handler.removeCallbacks(it) }
+        opWatchdog = null
+    }
+
+    /**
+     * Read only the profile preview (avatar thumbnail) and disconnect — no ECDH / credentials.
+     * Used to paint nearby people on the radar before any connection is made.
+     */
+    @SuppressLint("MissingPermission")
+    fun fetchProfileOnly(device: BluetoothDevice, onResult: (String?) -> Unit) {
+        closeGatt()
+        resetSession()
+        profileOnly = true
+        onProfileOnly = onResult
+        armWatchdog(PROFILE_ONLY_TIMEOUT_MS) { finishProfileOnly(null) }
+        try {
+            gatt = device.connectGatt(context.applicationContext, false, gattCallback)
+        } catch (e: SecurityException) {
+            finishProfileOnly(null)
+        }
+    }
+
+    /**
+     * Credentials-only session: skips the (multi-KB, chunked) profile read and goes straight to the
+     * ECDH handshake + credential read. The direct-connect flow polls repeatedly and already has
+     * the peer's profile — re-reading it every poll made each round 5-8s instead of ~2s.
+     * [grantNonce] (hex) is presented with the key exchange to claim the host's one-shot grant.
+     */
+    @SuppressLint("MissingPermission")
+    fun fetchCredentialsOnly(device: BluetoothDevice, grantNonce: String? = null, onResult: (HostInfo) -> Unit) {
+        closeGatt()
+        resetSession()
+        skipProfile = true
+        sessionNonce = grantNonce
+        onInfo = onResult
+        try {
+            gatt = device.connectGatt(context.applicationContext, false, gattCallback)
+        } catch (e: SecurityException) {
+            finish(null, null, null)
+        }
+    }
+
+    /**
+     * Write the "please host" request to a presence advertiser so it spins up a Wi-Fi group on
+     * demand. [payload] carries the requester's stripped profile JSON (≤ ~460B) so the receiver can
+     * show who is asking before accepting; falls back to a 1-byte write if the payload write fails.
+     */
+    @SuppressLint("MissingPermission")
+    fun requestHost(device: BluetoothDevice, payload: ByteArray = byteArrayOf(1), onDone: (Boolean) -> Unit) {
+        closeGatt()
+        resetSession()
+        hostRequestMode = true
+        hostRequestPayload = payload
+        hostRequestFellBack = false
+        onHostRequestDone = onDone
+        armWatchdog(HOST_REQUEST_TIMEOUT_MS) { finishHostRequest(false) }
+        try {
+            gatt = device.connectGatt(context.applicationContext, false, gattCallback)
+        } catch (e: SecurityException) {
+            finishHostRequest(false)
+        }
+    }
+
+    private fun resetSession() {
+        finished = false
+        pendingProfile = null
+        pendingProfileBytes = ByteArrayOutputStream()
+        pendingProfileOffset = 0
+        nextProfileProgressLog = PROFILE_PROGRESS_STEP
+        pendingKeyPair = null
+        pendingAesKey = null
+        pendingPairingCode = null
+        profileOnly = false
+        onProfileOnly = null
+        hostRequestMode = false
+        onHostRequestDone = null
+        skipProfile = false
+        sessionNonce = null
+        onInfo = null
+    }
+
+    private fun finishProfileOnly(profile: String?) {
+        if (finished) return
+        finished = true
+        clearWatchdog()
+        val cb = onProfileOnly
+        onProfileOnly = null
+        cb?.invoke(profile)
+    }
+
+    private fun finishHostRequest(ok: Boolean) {
+        if (finished) return
+        finished = true
+        clearWatchdog()
+        val cb = onHostRequestDone
+        onHostRequestDone = null
+        cb?.invoke(ok)
+    }
 
     /**
      * GATT 连接主机并依次读取资料预览、入群凭据。回调在 binder 线程触发。
      * 任一读取失败不影响另一个：拿不到资料仍会尝试给出凭据，反之亦然。
      */
     @SuppressLint("MissingPermission")
-    fun fetchHost(device: BluetoothDevice, onResult: (HostInfo) -> Unit) {
+    fun fetchHost(
+        device: BluetoothDevice,
+        onProgress: ((Int) -> Unit)? = null,
+        onResult: (HostInfo) -> Unit,
+    ) {
         closeGatt()
         finished = false
         pendingProfile = null
         pendingProfileBytes = ByteArrayOutputStream()
         pendingProfileOffset = 0
+        nextProfileProgressLog = PROFILE_PROGRESS_STEP
         pendingKeyPair = null
         pendingAesKey = null
         pendingPairingCode = null
+        profileOnly = false
+        hostRequestMode = false
         onInfo = onResult
+        onProfileProgress = onProgress
         onLog(context.getString(R.string.ble_fetching_profile))
         try {
             gatt = device.connectGatt(context.applicationContext, false, gattCallback)
@@ -142,36 +306,58 @@ class BleScanner(
         }
     }
 
-    private fun finish(ssid: String?, pass: String?, ip: String?) {
+    private fun finish(ssid: String?, pass: String?, ip: String?, ports: SessionPorts = SessionPorts()) {
         if (finished) return
         finished = true
-        onInfo?.invoke(HostInfo(pendingProfile, ssid, pass, ip, pendingPairingCode))
+        onInfo?.invoke(HostInfo(pendingProfile, ssid, pass, ip, ports, pendingPairingCode))
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            // A late callback from a superseded session must not touch current-session state.
+            if (g !== gatt) {
+                runCatching { g.close() }
+                return
+            }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
+                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                 // 默认 MTU 23 装不下资料/凭据 JSON，先协商到最大以减少 read-long 轮数
                 if (!g.requestMtu(517)) g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                finish(null, null, null)
+                when {
+                    hostRequestMode -> finishHostRequest(false)
+                    profileOnly -> finishProfileOnly(pendingProfile)
+                    else -> finish(null, null, null)
+                }
                 g.close()
             }
         }
 
         @SuppressLint("MissingPermission")
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            if (g !== gatt) return
             g.discoverServices()
         }
 
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (g !== gatt) return
             val svc = g.getService(BleConstants.SERVICE_UUID)
             if (svc == null) {
                 onLog(context.getString(R.string.ble_no_service))
-                finish(null, null, null)
+                if (hostRequestMode) finishHostRequest(false)
+                else if (profileOnly) finishProfileOnly(null)
+                else finish(null, null, null)
                 g.disconnect()
+                return
+            }
+            if (hostRequestMode) {
+                writeHostRequest(g)
+                return
+            }
+            if (skipProfile) {
+                readHostKey(g)
                 return
             }
             val profChar = svc.getCharacteristic(BleConstants.PROFILE_CHAR_UUID)
@@ -182,17 +368,22 @@ class BleScanner(
             } else if (profChar != null) {
                 @Suppress("DEPRECATION")
                 g.readCharacteristic(profChar)
+            } else if (profileOnly) {
+                finishProfileOnly(null)
+                g.disconnect()
             } else {
                 readHostKey(g)
             }
         }
 
+        @SuppressLint("MissingPermission")
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         override fun onCharacteristicRead(
             g: BluetoothGatt,
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) {
+            if (g !== gatt) return
             when (characteristic.uuid) {
                 BleConstants.PROFILE_CHAR_UUID -> {
                     if (status == BluetoothGatt.GATT_SUCCESS) {
@@ -203,7 +394,7 @@ class BleScanner(
                     } else {
                         onLog(context.getString(R.string.ble_profile_read_failed, status))
                     }
-                    readHostKey(g)
+                    if (profileOnly) { finishProfileOnly(pendingProfile); g.disconnect() } else readHostKey(g)
                 }
 
                 BleConstants.PROFILE_CHUNK_CHAR_UUID -> {
@@ -213,6 +404,11 @@ class BleScanner(
                         if (raw.isNotEmpty()) {
                             pendingProfileBytes.write(raw)
                             pendingProfileOffset += raw.size
+                            onProfileProgress?.invoke(pendingProfileOffset)
+                            if (pendingProfileOffset >= nextProfileProgressLog) {
+                                onLog(context.getString(R.string.ble_profile_progress, pendingProfileOffset))
+                                nextProfileProgressLog += PROFILE_PROGRESS_STEP
+                            }
                         }
                         if (raw.size == BleConstants.PROFILE_CHUNK_BYTES) {
                             writeProfileChunkOffset(g, pendingProfileOffset)
@@ -224,11 +420,11 @@ class BleScanner(
                                     pendingProfileBytes.size(),
                                 ),
                             )
-                            readHostKey(g)
+                            if (profileOnly) { finishProfileOnly(pendingProfile); g.disconnect() } else readHostKey(g)
                         }
                     } else {
                         onLog(context.getString(R.string.ble_profile_chunk_failed, status))
-                        readHostKey(g)
+                        if (profileOnly) { finishProfileOnly(pendingProfile); g.disconnect() } else readHostKey(g)
                     }
                 }
 
@@ -271,6 +467,7 @@ class BleScanner(
                                 json.optString("ssid").ifBlank { null },
                                 json.optString("pass").ifBlank { null },
                                 json.optString("ip").ifBlank { null },
+                                SessionPorts.fromJson(json),
                             )
                         } catch (e: Exception) {
                             onLog(
@@ -297,6 +494,7 @@ class BleScanner(
                                 json.optString("ssid").ifBlank { null },
                                 json.optString("pass").ifBlank { null },
                                 json.optString("ip").ifBlank { null },
+                                SessionPorts.fromJson(json),
                             )
                         } catch (_: Exception) {
                             onLog(context.getString(R.string.ble_cred_parse_failed))
@@ -310,18 +508,33 @@ class BleScanner(
             }
         }
 
+        @SuppressLint("MissingPermission")
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         override fun onCharacteristicWrite(
             g: BluetoothGatt,
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) {
+            if (g !== gatt) return
+            if (characteristic.uuid == BleConstants.HOST_REQUEST_CHAR_UUID) {
+                if (status != BluetoothGatt.GATT_SUCCESS && hostRequestPayload.size > 1 && !hostRequestFellBack) {
+                    // Profile payload write rejected (small MTU / stack quirk) — the request itself
+                    // matters more than the intro card, retry with the minimal 1-byte write.
+                    hostRequestFellBack = true
+                    hostRequestPayload = byteArrayOf(1)
+                    writeHostRequest(g)
+                    return
+                }
+                finishHostRequest(status == BluetoothGatt.GATT_SUCCESS)
+                g.disconnect()
+                return
+            }
             if (characteristic.uuid == BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID) {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     readProfileChunk(g)
                 } else {
                     onLog(context.getString(R.string.ble_profile_offset_write_failed, status))
-                    readHostKey(g)
+                    if (profileOnly) { finishProfileOnly(pendingProfile); g.disconnect() } else readHostKey(g)
                 }
                 return
             }
@@ -333,6 +546,32 @@ class BleScanner(
                 onLog(context.getString(R.string.ble_client_key_write_failed, status))
                 readCred(g)
             }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun writeHostRequest(g: BluetoothGatt) {
+        val reqChar = g.getService(BleConstants.SERVICE_UUID)
+            ?.getCharacteristic(BleConstants.HOST_REQUEST_CHAR_UUID)
+        if (reqChar == null) {
+            finishHostRequest(false)
+            g.disconnect()
+            return
+        }
+        @Suppress("DEPRECATION")
+        reqChar.value = hostRequestPayload
+        @Suppress("DEPRECATION")
+        if (!g.writeCharacteristic(reqChar)) {
+            if (hostRequestPayload.size > 1 && !hostRequestFellBack) {
+                hostRequestFellBack = true
+                hostRequestPayload = byteArrayOf(1)
+                @Suppress("DEPRECATION")
+                reqChar.value = hostRequestPayload
+                @Suppress("DEPRECATION")
+                if (g.writeCharacteristic(reqChar)) return
+            }
+            finishHostRequest(false)
+            g.disconnect()
         }
     }
 
@@ -395,8 +634,13 @@ class BleScanner(
             readCred(g)
             return
         }
+        // Present the grant nonce with the key so the host can bind credentials to OUR consented
+        // request (v2 layout). Without a nonce, send the legacy raw key (diagnostics hosts).
+        val payload = sessionNonce?.let { nonceHex ->
+            byteArrayOf(BleConstants.CLIENT_KEY_VERSION) + PeerIdentity.hexToBytes(nonceHex) + publicKey
+        } ?: publicKey
         @Suppress("DEPRECATION")
-        clientKey.value = publicKey
+        clientKey.value = payload
         @Suppress("DEPRECATION")
         if (!g.writeCharacteristic(clientKey)) {
             onLog(context.getString(R.string.ble_client_key_not_started))
@@ -442,5 +686,11 @@ class BleScanner(
     fun release() {
         stopScan()
         closeGatt()
+    }
+
+    companion object {
+        private const val PROFILE_PROGRESS_STEP = 4 * 1024
+        private const val PROFILE_ONLY_TIMEOUT_MS = 12_000L
+        private const val HOST_REQUEST_TIMEOUT_MS = 10_000L
     }
 }

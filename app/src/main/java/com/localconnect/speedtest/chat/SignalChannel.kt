@@ -8,6 +8,7 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Collections
 import kotlin.concurrent.thread
 
 /**
@@ -26,6 +27,7 @@ class SignalChannel(
     private val context: Context,
     private val isHost: Boolean,
     private val hostIp: String?,
+    private val port: Int = PORT,
     private val profileProvider: () -> String,
     private val listener: Listener,
 ) {
@@ -42,7 +44,7 @@ class SignalChannel(
 
     @Volatile
     private var pendingEnter = false
-    private var serverSocket: ServerSocket? = null
+    private val serverSockets = Collections.synchronizedList(mutableListOf<ServerSocket>())
 
     @Volatile
     private var socket: Socket? = null
@@ -61,7 +63,8 @@ class SignalChannel(
 
     fun stop() {
         running = false
-        runCatching { serverSocket?.close() }
+        serverSockets.toList().forEach { runCatching { it.close() } }
+        serverSockets.clear()
         runCatching { socket?.close() }
     }
 
@@ -100,8 +103,18 @@ class SignalChannel(
     }
 
     private fun hostLoop() {
+        val ports = candidatePorts()
+        ports.forEach { listenPort ->
+            thread(name = "signal-channel-$listenPort", isDaemon = true) {
+                hostAcceptLoop(listenPort)
+            }
+        }
+        while (running) Thread.sleep(1000)
+    }
+
+    private fun hostAcceptLoop(listenPort: Int) {
         val server = try {
-            ServerSocket(PORT).also { serverSocket = it }
+            ServerSocket(listenPort).also { serverSockets.add(it) }
         } catch (e: Exception) {
             listener.onLog(context.getString(R.string.signal_port_in_use, e.message ?: e.javaClass.simpleName))
             return
@@ -118,15 +131,26 @@ class SignalChannel(
 
     private fun clientLoop() {
         while (running) {
-            val s = try {
-                Socket().apply { connect(InetSocketAddress(hostIp, PORT), 2000) }
-            } catch (_: Exception) {
+            val s = connectAnySignalPort()
+            if (s == null) {
                 Thread.sleep(1500)
                 continue
             }
             serve(s)
             if (running) Thread.sleep(1500)
         }
+    }
+
+    private fun connectAnySignalPort(): Socket? {
+        for (candidate in candidatePorts()) {
+            val connected = try {
+                Socket().apply { connect(InetSocketAddress(hostIp, candidate), 1200) }
+            } catch (_: Exception) {
+                null
+            }
+            if (connected != null) return connected
+        }
+        return null
     }
 
     private fun serve(s: Socket) {
@@ -139,10 +163,9 @@ class SignalChannel(
                     if (isHost) R.string.signal_connected_host else R.string.signal_connected_client,
                 ),
             )
-            // 连接建立即交换资料（base64 无换行，单行安全）
-            writeLine(MSG_PROFILE + profileProvider())
-            // 补发排队中的"进入聊天"信号
+            // Prioritize the chat invite; the profile preview can be sent right after it.
             if (pendingEnter && writeLine(MSG_ENTER)) pendingEnter = false
+            writeLine(MSG_PROFILE + profileProvider())
 
             val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
             while (running) {
@@ -168,4 +191,7 @@ class SignalChannel(
         private const val MSG_LEAVE = "LEAVE_CHAT"
         private const val MSG_PROFILE = "PROFILE|"
     }
+
+    private fun candidatePorts(): List<Int> =
+        if (port == PORT) listOf(PORT) else listOf(port, PORT)
 }

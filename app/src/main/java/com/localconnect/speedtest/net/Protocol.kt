@@ -4,7 +4,8 @@ package com.localconnect.speedtest.net
  * 自定义测速协议（参考 iperf3 思路的极简版）：
  *
  * 发现阶段(UDP)：客户端向广播地址/网关发送 [DISCOVER_MSG]，
- * 主机回复 "LC_HOST|<设备名>|<TCP端口>"，客户端由回包源地址得到主机 IP。
+ * 主机回复 "LC_HOST|<设备名>|<speed>|<signal>|<chat>|<audio>|<video>"，
+ * 客户端由回包源地址得到主机 IP，并用回复中的随机会话端口连接各子系统。
  * （该思路与 LocalSend 的 UDP 组播发现协议一致）
  *
  * 测试阶段(TCP)：客户端连接后先发 1 字节命令：

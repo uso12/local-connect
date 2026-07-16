@@ -17,6 +17,7 @@ import com.localconnect.speedtest.databinding.ActivityHostBinding
 import com.localconnect.speedtest.i18n.LocalizedActivity
 import com.localconnect.speedtest.model.ProfileStore
 import com.localconnect.speedtest.nearby.NearbyTransport
+import com.localconnect.speedtest.transport.SessionPorts
 import com.localconnect.speedtest.transport.TransportMode
 import com.localconnect.speedtest.util.NetUtils
 import com.localconnect.speedtest.wifidirect.WifiDirectTransport
@@ -41,6 +42,7 @@ class HostActivity : LocalizedActivity() {
     private var peerInChat = false
     private var launchedChat = false
     private var debugHostIpOverride = ""
+    private var sessionPorts = SessionPorts.random()
 
     /** 最近一次 BLE 广播参数 (ssid, pass, ip)，用于回到本页时以最新资料重挂载荷 */
     private var lastBleArgs: Triple<String, String, String>? = null
@@ -127,7 +129,7 @@ class HostActivity : LocalizedActivity() {
         val advertisedIp = debugHostIpOverride.ifBlank { ip }
         val adv = bleAdvertiser
             ?: BleHostAdvertiser(this, ::appendLog).also { bleAdvertiser = it }
-        adv.start(displayName, ssid, pass, advertisedIp, profile.toPreviewJson())
+        adv.start(displayName, ssid, pass, advertisedIp, sessionPorts, profile.toPreviewJson())
     }
 
     /** 群主监听信令端口：客户端加入/进聊天时，这里会收到资料与通知。 */
