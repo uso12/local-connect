@@ -35,6 +35,7 @@ class MainActivity : LocalizedActivity() {
     private var fetching = false
     private var consentActive = false
     private var pendingConnectAddress: String? = null
+    private var selectedPeerKey: String? = null
 
     /** Nonce from the request under review — handed to HostActivity as the credential grant. */
     private var pendingGrantNonce: String? = null
@@ -132,7 +133,24 @@ class MainActivity : LocalizedActivity() {
             SettingsSheet().show(supportFragmentManager, SettingsSheet.TAG)
         }
         binding.chipDiscoverable.setOnClickListener { toggleDiscoverable() }
-        binding.radar.onBubbleTap = { openPeerDetail(it.address) }
+        binding.imageSelectedPeer.clipToOutline = true
+        binding.radar.onBubbleTap = { selectPeer(it.address) }
+        binding.selectedPeerCard.setOnClickListener {
+            selectedPeerKey?.let(::openPeerDetail)
+        }
+        binding.buttonSelectedSayHi.setOnClickListener {
+            selectedPeerKey?.let(::connectToPeer)
+        }
+        binding.buttonSelectedRetry.setOnClickListener {
+            selectedPeerKey?.let { key ->
+                peers[key]?.let { peer ->
+                    peer.fetchAttempts = 0
+                    peer.nextRetryAt = 0L
+                    renderSelectedPeer()
+                    pumpAvatarFetch()
+                }
+            }
+        }
         // Airplane mode / Bluetooth off used to fail silently — the status line now says so and
         // tapping it fires the system enable dialog.
         binding.textRadarStatus.setOnClickListener {
@@ -453,6 +471,7 @@ class MainActivity : LocalizedActivity() {
             }
             if (removed.isNotEmpty()) {
                 removed.forEach { peers.remove(it.key) }
+                selectedPeerKey?.let { if (it !in peers) selectedPeerKey = null }
                 refreshRadar()
             }
             // Exhausted avatar fetches get another round periodically — the peer may have been
@@ -517,6 +536,57 @@ class MainActivity : LocalizedActivity() {
         binding.textRadarStatus.setTextColor(
             getColor(if (bluetoothEnabled()) R.color.grey_1 else R.color.status_warning)
         )
+        renderSelectedPeer()
+    }
+
+    private fun selectPeer(key: String) {
+        if (key !in peers) return
+        selectedPeerKey = key
+        renderSelectedPeer()
+    }
+
+    private fun renderSelectedPeer() {
+        val peer = selectedPeerKey?.let(peers::get)
+        if (peer == null) {
+            binding.selectedPeerCard.visibility = android.view.View.GONE
+            return
+        }
+        binding.selectedPeerCard.visibility = android.view.View.VISIBLE
+        val profile = peer.previewJson
+            ?.let { runCatching { UserProfile.fromJson(it) }.getOrNull() }
+        binding.textSelectedPeerName.text = when {
+            (profile?.age ?: 0) > 0 -> getString(R.string.peer_name_age, peer.name, profile?.age ?: 0)
+            else -> peer.name
+        }
+        if (peer.avatar != null) {
+            binding.imageSelectedPeer.setImageBitmap(peer.avatar)
+            binding.imageSelectedPeer.visibility = android.view.View.VISIBLE
+            binding.textSelectedPeerEmoji.visibility = android.view.View.GONE
+        } else {
+            binding.imageSelectedPeer.setImageDrawable(null)
+            binding.imageSelectedPeer.visibility = android.view.View.VISIBLE
+            binding.textSelectedPeerEmoji.text = profile?.emoji?.ifBlank { null }
+                ?: firstCodePoint(peer.name).ifBlank { getString(R.string.placeholder_unknown_emoji) }
+            binding.textSelectedPeerEmoji.visibility = android.view.View.VISIBLE
+        }
+        val failed = peer.previewJson == null && peer.fetchAttempts >= AVATAR_MAX_ATTEMPTS
+        val loading = peer.previewJson == null && !failed
+        binding.textSelectedPeerStatus.text = when {
+            failed -> getString(R.string.radar_profile_failed)
+            loading -> getString(R.string.radar_peer_loading)
+            !profile?.bio.isNullOrBlank() -> profile?.bio.orEmpty()
+            else -> getString(R.string.radar_selected_hint)
+        }
+        binding.selectedPeerProgress.visibility =
+            if (loading) android.view.View.VISIBLE else android.view.View.GONE
+        binding.buttonSelectedRetry.visibility =
+            if (failed) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    private fun firstCodePoint(value: String): String {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return ""
+        return String(Character.toChars(trimmed.codePointAt(0)))
     }
 
     private fun openPeerDetail(address: String) {

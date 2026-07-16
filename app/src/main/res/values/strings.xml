@@ -484,4 +484,27 @@
     <string name="ble_ecdh_failed">BLE ECDH 失败：%1$s</string>
     <string name="signal_frame_rejected">已拒绝无效信令帧：%1$s</string>
     <string name="ble_profile_rejected">已拒绝无效的附近资料：%1$s</string>
+    <string name="peer_nearby">就在附近</string>
+    <string name="peer_about_me">关于我</string>
+    <string name="peer_profile_unavailable">暂时没能读取对方资料。你仍可以返回或发起连接。</string>
+    <string name="peer_profile_loading">正在通过蓝牙加载完整资料…</string>
+    <string name="peer_name_age">%1$s %2$d</string>
+    <string name="retry">重试</string>
+    <string name="radar_say_hi">打招呼</string>
+    <string name="radar_profile_failed">资料加载失败 · 点重试</string>
+    <string name="radar_selected_hint">就在附近 · 点卡片查看资料</string>
+    <string name="radar_more_badge">+%1$d</string>
+    <plurals name="radar_more_people">
+        <item quantity="one">还有 %1$d 人</item>
+        <item quantity="other">还有 %1$d 人</item>
+    </plurals>
+    <string name="chat_attachments">添加照片或视频</string>
+    <string name="chat_attach_photo">照片</string>
+    <string name="chat_attach_video">视频</string>
+    <string name="chat_connecting_banner">正在建立设备直连…</string>
+    <string name="chat_connected_direct">已连接 · 设备直连</string>
+    <string name="chat_reconnecting">正在恢复连接…</string>
+    <string name="chat_connection_recovering">连接中断，正在自动恢复</string>
+    <string name="chat_video_active">视频通话中 · 设备直连</string>
+    <string name="chat_audio_active">语音通话中 · 设备直连</string>
 </resources>

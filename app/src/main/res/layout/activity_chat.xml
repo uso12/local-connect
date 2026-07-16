@@ -6,7 +6,6 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <!-- header: avatar · name · presence · status · call icons (tap → full profile) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -14,7 +13,7 @@
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
+        android:paddingHorizontal="12dp"
         android:paddingVertical="10dp">
 
         <LinearLayout
@@ -67,16 +66,19 @@
                         android:id="@+id/textPeerName"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
                         android:text="@string/chat_waiting_peer"
                         android:textColor="@color/white_2"
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <View
+                        android:id="@+id/viewPeerPresence"
                         android:layout_width="7dp"
                         android:layout_height="7dp"
                         android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_presence_dot" />
+                        android:background="@drawable/bg_presence_dot_off" />
                 </LinearLayout>
 
                 <TextView
@@ -84,12 +86,11 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:maxLines="2"
+                    android:maxLines="1"
                     android:text="@string/chat_connecting"
                     android:textColor="@color/grey_1"
                     android:textSize="12sp" />
 
-                <!-- kept for binding; detailed meta/bio live in the full profile dialog -->
                 <TextView
                     android:id="@+id/textPeerMeta"
                     android:layout_width="wrap_content"
@@ -103,6 +104,30 @@
                     android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/buttonAudioCall"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_circle_icon"
+            android:contentDescription="@string/chat_audio_call"
+            android:enabled="false"
+            android:padding="10dp"
+            android:src="@drawable/ic_phone"
+            app:tint="@color/white_1" />
+
+        <ImageButton
+            android:id="@+id/buttonVideoCall"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_circle_icon"
+            android:contentDescription="@string/chat_video_call"
+            android:enabled="false"
+            android:padding="10dp"
+            android:src="@drawable/ic_video"
+            app:tint="@color/white_1" />
     </LinearLayout>
 
     <View
@@ -110,40 +135,18 @@
         android:layout_height="1dp"
         android:background="@color/line_hairline" />
 
-    <!-- call actions -->
-    <LinearLayout
+    <TextView
+        android:id="@+id/textConnectionBanner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/black_2"
         android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
-        android:paddingTop="10dp">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp"
+        android:text="@string/chat_connecting_banner"
+        android:textColor="@color/status_warning"
+        android:textSize="12sp" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/buttonAudioCall"
-            style="@style/Widget.LC.Button.Tonal"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            app:icon="@drawable/ic_phone"
-            app:iconGravity="textStart"
-            app:iconTint="@color/white_1"
-            android:text="@string/chat_audio_call" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/buttonVideoCall"
-            style="@style/Widget.LC.Button.Outline"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            app:icon="@drawable/ic_video"
-            app:iconGravity="textStart"
-            app:iconTint="@color/white_1"
-            android:text="@string/chat_video_call" />
-    </LinearLayout>
-
-    <!-- hidden: strict mode now lives in the settings sheet, but kept for binding/logic -->
     <com.google.android.material.materialswitch.MaterialSwitch
         android:id="@+id/switchStrictMode"
         android:layout_width="wrap_content"
@@ -187,31 +190,40 @@
         android:paddingHorizontal="12dp"
         android:paddingVertical="8dp" />
 
-    <!-- composer -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingHorizontal="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="12dp">
+        android:orientation="vertical">
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginBottom="10dp"
             android:background="@color/line_hairline" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="10dp">
+
+            <ImageButton
+                android:id="@+id/buttonAttach"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_circle_icon"
+                android:contentDescription="@string/chat_attachments"
+                android:padding="11dp"
+                android:src="@drawable/ic_plus"
+                app:tint="@color/white_1" />
 
             <EditText
                 android:id="@+id/editMessage"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_field"
                 android:hint="@string/chat_message_hint"
@@ -226,6 +238,17 @@
                 android:textSize="15sp" />
 
             <ImageButton
+                android:id="@+id/buttonVoice"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_circle_accent"
+                android:contentDescription="@string/chat_hold_to_talk"
+                android:padding="11dp"
+                android:src="@drawable/ic_mic"
+                app:tint="@color/accent_on" />
+
+            <ImageButton
                 android:id="@+id/buttonSend"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
@@ -234,48 +257,40 @@
                 android:contentDescription="@string/chat_send"
                 android:padding="11dp"
                 android:src="@drawable/ic_send"
+                android:visibility="gone"
                 app:tint="@color/accent_on" />
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/attachmentPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:gravity="end"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingBottom="10dp"
+            android:visibility="gone">
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/buttonVoice"
-                style="@style/Widget.LC.Button.Tonal"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                app:icon="@drawable/ic_mic"
-                app:iconGravity="textStart"
-                app:iconTint="@color/white_1"
-                android:text="@string/chat_hold_to_talk" />
-
-            <ImageButton
                 android:id="@+id/buttonImage"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_circle_icon"
-                android:contentDescription="@string/chat_image_desc"
-                android:padding="13dp"
-                android:src="@drawable/ic_image"
-                app:tint="@color/white_1" />
+                style="@style/Widget.LC.Button.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:text="@string/chat_attach_photo"
+                app:icon="@drawable/ic_image"
+                app:iconGravity="textStart"
+                app:iconTint="@color/white_1" />
 
-            <ImageButton
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/buttonVideo"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                style="@style/Widget.LC.Button.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_circle_icon"
-                android:contentDescription="@string/chat_video_call"
-                android:padding="13dp"
-                android:src="@drawable/ic_video"
-                app:tint="@color/white_1" />
+                android:text="@string/chat_attach_video"
+                app:icon="@drawable/ic_video"
+                app:iconGravity="textStart"
+                app:iconTint="@color/white_1" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

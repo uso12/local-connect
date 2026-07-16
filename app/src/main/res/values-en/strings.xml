@@ -476,4 +476,27 @@
     <string name="ble_ecdh_failed">BLE ECDH failed: %1$s</string>
     <string name="signal_frame_rejected">Rejected an invalid signal frame: %1$s</string>
     <string name="ble_profile_rejected">Rejected an invalid nearby profile: %1$s</string>
+    <string name="peer_nearby">Nearby now</string>
+    <string name="peer_about_me">About me</string>
+    <string name="peer_profile_unavailable">We could not read this profile yet. You can still go back or start a connection.</string>
+    <string name="peer_profile_loading">Loading the full profile over Bluetooth…</string>
+    <string name="peer_name_age">%1$s %2$d</string>
+    <string name="retry">Retry</string>
+    <string name="radar_say_hi">Say hi</string>
+    <string name="radar_profile_failed">Profile did not load · tap Retry</string>
+    <string name="radar_selected_hint">Nearby now · tap the card for their profile</string>
+    <string name="radar_more_badge">+%1$d</string>
+    <plurals name="radar_more_people">
+        <item quantity="one">%1$d more person</item>
+        <item quantity="other">%1$d more people</item>
+    </plurals>
+    <string name="chat_attachments">Add a photo or video</string>
+    <string name="chat_attach_photo">Photo</string>
+    <string name="chat_attach_video">Video</string>
+    <string name="chat_connecting_banner">Establishing a direct connection…</string>
+    <string name="chat_connected_direct">Connected · device to device</string>
+    <string name="chat_reconnecting">Restoring connection…</string>
+    <string name="chat_connection_recovering">Connection interrupted · recovering automatically</string>
+    <string name="chat_video_active">Video call active · device to device</string>
+    <string name="chat_audio_active">Voice call active · device to device</string>
 </resources>

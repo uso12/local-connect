@@ -7,19 +7,147 @@
     tools:ignore="MergeRootFrame">
 
     <ScrollView
+        android:id="@+id/peerDetailScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:paddingBottom="96dp">
+        android:fillViewport="true">
 
         <LinearLayout
-            android:id="@+id/peerDetailContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="vertical"
+            android:paddingBottom="112dp">
+
+            <FrameLayout
+                android:id="@+id/peerHero"
+                android:layout_width="match_parent"
+                android:layout_height="330dp"
+                android:background="@color/media_placeholder">
+
+                <ImageView
+                    android:id="@+id/imagePeerHero"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/chat_peer_avatar_desc"
+                    android:scaleType="centerCrop" />
+
+                <TextView
+                    android:id="@+id/textPeerHeroEmoji"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="@string/placeholder_unknown_emoji"
+                    android:textSize="92sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_peer_hero_scrim" />
+
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/peerProfileProgress"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:layout_gravity="end|top"
+                    android:layout_margin="18dp"
+                    android:indeterminate="true"
+                    android:visibility="gone"
+                    app:indicatorColor="@color/violet_1"
+                    app:indicatorSize="38dp"
+                    app:trackColor="@color/progress_track"
+                    app:trackThickness="4dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="20dp"
+                    android:paddingBottom="20dp">
+
+                    <TextView
+                        android:id="@+id/textPeerName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/profile_unknown_user"
+                        android:textColor="@color/white_2"
+                        android:textSize="30sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/textPeerHeroMeta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="@string/peer_nearby"
+                        android:textColor="@color/grey_1"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="22dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/peer_about_me"
+                    android:textAppearance="@style/TextAppearance.LC.Eyebrow" />
+
+                <TextView
+                    android:id="@+id/textPeerAbout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingMultiplier="1.4"
+                    android:text="@string/profile_empty_bio"
+                    android:textColor="@color/white_1"
+                    android:textSize="16sp" />
+
+                <HorizontalScrollView
+                    android:id="@+id/peerChipScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:clipToPadding="false"
+                    android:scrollbars="none">
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/peerChips"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:chipSpacingHorizontal="8dp"
+                        app:singleLine="true" />
+                </HorizontalScrollView>
+
+                <TextView
+                    android:id="@+id/textPeerUnavailable"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:background="@drawable/bg_card"
+                    android:gravity="center"
+                    android:padding="20dp"
+                    android:text="@string/peer_profile_unavailable"
+                    android:textColor="@color/grey_1"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/peerContentFlow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </LinearLayout>
     </ScrollView>
 
-    <!-- floating back button -->
     <ImageButton
         android:id="@+id/buttonBack"
         android:layout_width="40dp"
@@ -31,7 +159,6 @@
         android:src="@drawable/ic_arrow_left"
         app:tint="@color/white_1" />
 
-    <!-- bottom action bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -60,9 +187,9 @@
             android:layout_height="56dp"
             android:layout_marginStart="14dp"
             android:layout_weight="1"
+            android:text="@string/peer_connect"
             app:icon="@drawable/ic_heart"
             app:iconGravity="textStart"
-            app:iconTint="@color/accent_on"
-            android:text="@string/peer_connect" />
+            app:iconTint="@color/accent_on" />
     </LinearLayout>
 </FrameLayout>

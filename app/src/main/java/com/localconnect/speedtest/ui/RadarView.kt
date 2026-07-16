@@ -44,6 +44,8 @@ class RadarView @JvmOverloads constructor(
     private val peers = mutableListOf<Peer>()
     private val bubbles = LinkedHashMap<String, View>()
     private var selfView: View? = null
+    private var overflowView: View? = null
+    private var overflowCount = 0
     private var selfBitmap: Bitmap? = null
 
     private val circleOutline = object : ViewOutlineProvider() {
@@ -65,11 +67,14 @@ class RadarView @JvmOverloads constructor(
 
     fun submit(list: List<Peer>) {
         peers.clear()
-        // Cap the crowd: beyond ~8 bubbles the rings turn to soup. Photo-bearing peers first.
-        peers.addAll(list.sortedByDescending { it.avatar != null }.take(MAX_BUBBLES))
+        val ordered = list.sortedByDescending { it.avatar != null }
+        val capacity = RadarCapacityPolicy.calculate(ordered.size, MAX_BUBBLES)
+        peers.addAll(ordered.take(capacity.visiblePeers))
+        overflowCount = capacity.hiddenPeers
         removeAllViews()
         bubbles.clear()
         selfView = null
+        overflowView = null
         ensureSelf()
         peers.forEach { p ->
             val v = buildBubble(p, sizeDp = 56f)
@@ -77,7 +82,20 @@ class RadarView @JvmOverloads constructor(
             addView(v)
             bubbles[p.address] = v
         }
+        if (overflowCount > 0) {
+            overflowView = buildOverflow(overflowCount).also(::addView)
+        }
         layoutBubbles()
+    }
+
+    private fun buildOverflow(count: Int): View = TextView(context).apply {
+        text = context.getString(R.string.radar_more_badge, count)
+        textSize = 15f
+        setTextColor(ContextCompat.getColor(context, R.color.white_1))
+        gravity = Gravity.CENTER
+        setBackgroundResource(R.drawable.bg_circle_icon)
+        contentDescription = resources.getQuantityString(R.plurals.radar_more_people, count, count)
+        layoutParams = LayoutParams(dp(48f).toInt(), dp(48f).toInt(), Gravity.CENTER)
     }
 
     private fun ensureSelf() {
@@ -142,17 +160,20 @@ class RadarView @JvmOverloads constructor(
         // Evenly spaced angles by index (stable submit order) so bubbles + labels can't stack on
         // top of each other; the address hash only adds a small jitter and picks inner/outer ring.
         // (Pure hash angles collided as soon as two peers hashed close together.)
-        val n = peers.size.coerceAtLeast(1)
+        val n = (peers.size + if (overflowCount > 0) 1 else 0).coerceAtLeast(1)
         peers.forEachIndexed { i, p ->
             val v = bubbles[p.address] ?: return@forEachIndexed
-            val h = abs(p.address.hashCode())
-            val jitterMax = (Math.PI / 3.0) / n     // shrinks as it gets crowded
-            val angle = 2.0 * Math.PI * i / n + (h % 100) / 100.0 * jitterMax + Math.PI / 7.0
-            val rFrac = if (h % 2 == 0) 0.62f else 0.92f
-            val r = maxR * rFrac
-            v.translationX = (cos(angle) * r).toFloat()
-            v.translationY = (sin(angle) * r).toFloat()
+            positionSlot(v, i, n, abs(p.address.hashCode()), maxR)
         }
+        overflowView?.let { positionSlot(it, peers.size, n, 37, maxR) }
+    }
+
+    private fun positionSlot(view: View, index: Int, slotCount: Int, hash: Int, maxR: Float) {
+        val jitterMax = (Math.PI / 3.0) / slotCount
+        val angle = 2.0 * Math.PI * index / slotCount + (hash % 100) / 100.0 * jitterMax + Math.PI / 7.0
+        val r = maxR * if (hash % 2 == 0) 0.62f else 0.92f
+        view.translationX = (cos(angle) * r).toFloat()
+        view.translationY = (sin(angle) * r).toFloat()
     }
 
     override fun onDraw(canvas: Canvas) {

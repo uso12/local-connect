@@ -213,7 +213,7 @@ object ProfileCard {
             if (prompt.audioB64.isNotBlank()) {
                 block.addView(MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                     text = activity.getString(R.string.profile_play_voice)
-                    setOnClickListener { playAudio(activity, prompt.audioB64) }
+                    setOnClickListener { playPromptAudio(activity, prompt.audioB64) }
                 })
             }
             container.addView(block)
@@ -233,7 +233,7 @@ object ProfileCard {
         runCatching { previewCacheDir(activity).deleteRecursively() }
     }
 
-    private fun playAudio(activity: Activity, b64: String) {
+    internal fun playPromptAudio(activity: Activity, b64: String) {
         var file: File? = null
         try {
             val f = File(previewCacheDir(activity), "profile-audio-${System.currentTimeMillis()}.m4a")

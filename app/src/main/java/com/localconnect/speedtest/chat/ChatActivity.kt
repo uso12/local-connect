@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
@@ -21,7 +22,9 @@ import android.widget.ImageView
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.lifecycle.lifecycleScope
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.localconnect.speedtest.R
@@ -60,6 +63,8 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     private var videoPort = ChatProtocol.VIDEO_MEDIA_PORT
     private var lastAudioStatus = ""
     private var lastVideoStatus = ""
+    private var linkUiState = ChatLinkUiState.CONNECTING
+    private var hasConnectedOnce = false
 
     private val messages = mutableListOf<ChatMessage>()
     private val moderator: ContentModerator = KeywordModerator
@@ -220,8 +225,19 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         binding.listMessages.adapter = adapter
 
         binding.buttonSend.setOnClickListener { sendText() }
-        binding.buttonVideo.setOnClickListener { chooseVideoSource() }
-        binding.buttonImage.setOnClickListener { pickImage() }
+        binding.buttonVideo.setOnClickListener {
+            binding.attachmentPanel.visibility = View.GONE
+            chooseVideoSource()
+        }
+        binding.buttonImage.setOnClickListener {
+            binding.attachmentPanel.visibility = View.GONE
+            pickImage()
+        }
+        binding.buttonAttach.setOnClickListener {
+            binding.attachmentPanel.visibility =
+                if (binding.attachmentPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        binding.editMessage.doAfterTextChanged { updateComposerActions() }
         binding.buttonAudioCall.setOnClickListener { toggleAudioCall() }
         binding.buttonVideoCall.setOnClickListener { toggleVideoCall() }
         binding.cardPeerProfile.setOnClickListener { showPeerProfileDetails() }
@@ -246,6 +262,8 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         audioPort = intent.getIntExtra(EXTRA_AUDIO_PORT, ChatProtocol.CALL_MEDIA_PORT)
         videoPort = intent.getIntExtra(EXTRA_VIDEO_PORT, ChatProtocol.VIDEO_MEDIA_PORT)
         peerIp = hostIp
+        renderLinkState(ChatLinkUiState.CONNECTING)
+        updateComposerActions()
         session = ChatSession(this, isHost, hostIp, chatPort, sessionCacheDir, this).also { it.start() }
     }
 
@@ -424,16 +442,14 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             runOnUiThread {
                 lastAudioStatus = msg
                 refreshCallStatus()
-                binding.buttonAudioCall.text =
-                    getString(if (inAudioCall) R.string.chat_end_audio else R.string.chat_audio_call)
+                updateCallButtons()
             }
         }
         val ok = call.start()
         if (ok) {
             audioCall = call
             inAudioCall = true
-            binding.buttonAudioCall.text = getString(R.string.chat_end_audio)
-            binding.buttonVideoCall.isEnabled = false
+            updateCallButtons()
             addMessage(systemMessage(getString(R.string.chat_audio_started)))
         }
         return ok
@@ -455,8 +471,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         videoUsesAudio = false
         lastAudioStatus = ""
         refreshCallStatus(getString(R.string.chat_connected))
-        binding.buttonAudioCall.text = getString(R.string.chat_audio_call)
-        binding.buttonVideoCall.isEnabled = !inVideoCall
+        updateCallButtons()
         if (wasRunning && showEndedMessage) addMessage(systemMessage(getString(R.string.chat_audio_ended)))
     }
 
@@ -491,8 +506,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
                 runOnUiThread {
                     lastVideoStatus = msg
                     refreshCallStatus()
-                    binding.buttonVideoCall.text =
-                        getString(if (inVideoCall) R.string.chat_end_video else R.string.chat_video_call)
+                    updateCallButtons()
                 }
             },
         )
@@ -500,8 +514,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         if (ok) {
             videoCall = call
             inVideoCall = true
-            binding.buttonVideoCall.text = getString(R.string.chat_end_video)
-            binding.buttonAudioCall.isEnabled = false
+            updateCallButtons()
             startVideoAudio(ip)
             addMessage(systemMessage(getString(R.string.chat_video_started)))
         }
@@ -523,8 +536,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             audioCall = call
             inAudioCall = true
             videoUsesAudio = true
-            binding.buttonAudioCall.text = getString(R.string.chat_end_audio)
-            binding.buttonAudioCall.isEnabled = false
+            updateCallButtons()
         }
     }
 
@@ -537,21 +549,72 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         if (videoUsesAudio) stopAudioTransport(showEndedMessage = false)
         lastVideoStatus = ""
         refreshCallStatus(getString(R.string.chat_connected))
-        binding.buttonVideoCall.text = getString(R.string.chat_video_call)
-        binding.buttonAudioCall.isEnabled = true
+        updateCallButtons()
         if (wasRunning) addMessage(systemMessage(getString(R.string.chat_video_ended)))
     }
 
-    private fun refreshCallStatus(fallback: String? = null) {
-        val lines = listOfNotNull(
-            lastVideoStatus.takeIf { inVideoCall && it.isNotBlank() },
-            lastAudioStatus.takeIf { inAudioCall && it.isNotBlank() },
-        )
-        if (lines.isNotEmpty()) {
-            binding.textChatStatus.text = lines.joinToString("\n")
-        } else if (fallback != null) {
-            binding.textChatStatus.text = fallback
+    private fun refreshCallStatus(@Suppress("UNUSED_PARAMETER") fallback: String? = null) {
+        when {
+            inVideoCall -> binding.textChatStatus.setText(R.string.chat_video_active)
+            inAudioCall -> binding.textChatStatus.setText(R.string.chat_audio_active)
+            else -> renderLinkState(linkUiState)
         }
+    }
+
+    private fun updateCallButtons() {
+        val canCall = linkUiState.callsAvailable
+        val audioEnabled = canCall && (!inVideoCall) && (!videoUsesAudio)
+        val videoEnabled = canCall && (!inAudioCall || inVideoCall)
+        binding.buttonAudioCall.isEnabled = audioEnabled
+        binding.buttonVideoCall.isEnabled = videoEnabled
+        binding.buttonAudioCall.alpha = if (audioEnabled) 1f else 0.4f
+        binding.buttonVideoCall.alpha = if (videoEnabled) 1f else 0.4f
+        binding.buttonAudioCall.contentDescription = getString(
+            if (inAudioCall && !videoUsesAudio) R.string.chat_end_audio else R.string.chat_audio_call,
+        )
+        binding.buttonVideoCall.contentDescription = getString(
+            if (inVideoCall) R.string.chat_end_video else R.string.chat_video_call,
+        )
+        binding.buttonAudioCall.background = AppCompatResources.getDrawable(this,
+            if (inAudioCall && !videoUsesAudio) R.drawable.bg_circle_accent else R.drawable.bg_circle_icon,
+        )
+        binding.buttonVideoCall.background = AppCompatResources.getDrawable(this,
+            if (inVideoCall) R.drawable.bg_circle_accent else R.drawable.bg_circle_icon,
+        )
+        val tint = ColorStateList.valueOf(getColor(R.color.white_1))
+        binding.buttonAudioCall.imageTintList = tint
+        binding.buttonVideoCall.imageTintList = tint
+    }
+
+    private fun updateComposerActions() {
+        val hasText = binding.editMessage.text?.toString()?.isNotBlank() == true
+        binding.buttonSend.visibility = if (hasText) View.VISIBLE else View.GONE
+        binding.buttonVoice.visibility = if (hasText) View.GONE else View.VISIBLE
+    }
+
+    private fun renderLinkState(state: ChatLinkUiState) {
+        linkUiState = state
+        binding.viewPeerPresence.setBackgroundResource(
+            if (state.peerOnline) R.drawable.bg_presence_dot else R.drawable.bg_presence_dot_off,
+        )
+        binding.textConnectionBanner.visibility = if (state.showBanner) View.VISIBLE else View.GONE
+        when (state) {
+            ChatLinkUiState.CONNECTING -> {
+                binding.textChatStatus.setText(R.string.chat_connecting)
+                binding.textConnectionBanner.setText(R.string.chat_connecting_banner)
+            }
+            ChatLinkUiState.SYNCING_PROFILE -> {
+                binding.textChatStatus.setText(R.string.chat_connected_wait_profile)
+            }
+            ChatLinkUiState.CONNECTED -> {
+                binding.textChatStatus.setText(R.string.chat_connected_direct)
+            }
+            ChatLinkUiState.RECOVERING -> {
+                binding.textChatStatus.setText(R.string.chat_reconnecting)
+                binding.textConnectionBanner.setText(R.string.chat_connection_recovering)
+            }
+        }
+        updateCallButtons()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -591,7 +654,8 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             recordMaxAmplitude = 0
             runCatching { r.maxAmplitude } // 首次调用会复位计数
             ampHandler.postDelayed(ampPoll, 200)
-            binding.buttonVoice.text = getString(R.string.chat_release_to_send)
+            binding.buttonVoice.contentDescription = getString(R.string.chat_release_to_send)
+            binding.buttonVoice.alpha = 0.72f
         } catch (e: Exception) {
             toast(getString(R.string.chat_record_failed, e.message ?: e.javaClass.simpleName))
             recorder = null
@@ -610,7 +674,8 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         recorder = null
         ampHandler.removeCallbacks(ampPoll)
         runCatching { recordMaxAmplitude = maxOf(recordMaxAmplitude, r.maxAmplitude) }
-        binding.buttonVoice.text = getString(R.string.chat_hold_to_talk)
+        binding.buttonVoice.contentDescription = getString(R.string.chat_hold_to_talk)
+        binding.buttonVoice.alpha = 1f
         val duration = (System.currentTimeMillis() - recordStartMs).toInt()
         try {
             r.stop()
@@ -761,17 +826,21 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
 
     override fun onState(msg: String) {
         runOnUiThread {
-            // During a live call the status line belongs to the call stats (refreshCallStatus);
-            // don't let background session chatter (profile sync, "waiting for peer") flicker over it.
+            // ChatSession also emits protocol/file diagnostics here. They stay out of the user
+            // header; the header exposes only the compact connection state machine.
             if (inVideoCall || inAudioCall) return@runOnUiThread
-            binding.textChatStatus.text = msg
+            if (session?.isConnected() == true) return@runOnUiThread
+            renderLinkState(
+                if (hasConnectedOnce) ChatLinkUiState.RECOVERING else ChatLinkUiState.CONNECTING,
+            )
         }
     }
 
     override fun onConnected() {
         session?.sendProfile(myProfile)
         runOnUiThread {
-            binding.textChatStatus.text = getString(R.string.chat_connected_wait_profile)
+            hasConnectedOnce = true
+            renderLinkState(ChatLinkUiState.SYNCING_PROFILE)
             addMessage(systemMessage(getString(R.string.chat_connected_pipeline)))
         }
     }
@@ -788,7 +857,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             peerProfile = merged
             renderPeerProfile()
             if (!inVideoCall && !inAudioCall) {
-                binding.textChatStatus.text = getString(R.string.chat_connected)
+                renderLinkState(ChatLinkUiState.CONNECTED)
             }
         }
     }
@@ -1031,8 +1100,8 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         runOnUiThread {
             endAudioCall(sendBye = false)
             endVideoCall(sendBye = false)
-            binding.textChatStatus.text = reason
-            addMessage(systemMessage(reason))
+            renderLinkState(ChatLinkUiState.RECOVERING)
+            addMessage(systemMessage(getString(R.string.chat_connection_recovering)))
         }
     }
 
