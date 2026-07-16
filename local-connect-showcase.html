@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Local Connect — 离线近场社交 Android 原型</title>
+<style>
+  :root {
+    --bg: #0a111f;
+    --bg-raise: #111a2c;
+    --bg-card: #131e33;
+    --line: #24334e;
+    --ink: #e8eef8;
+    --ink-2: #9fb0c9;
+    --ink-3: #64769458;
+    --accent: #5b9dff;
+    --accent-soft: rgba(91, 157, 255, 0.13);
+    --amber: #e8a34e;
+    --amber-soft: rgba(232, 163, 78, 0.14);
+    --done: #46c98a;
+    --done-soft: rgba(70, 201, 138, 0.13);
+    --part: #e8a34e;
+    --plan: #8194b3;
+    --plan-soft: rgba(129, 148, 179, 0.14);
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f6fa;
+      --bg-raise: #ffffff;
+      --bg-card: #ffffff;
+      --line: #dde4ef;
+      --ink: #17233a;
+      --ink-2: #51627e;
+      --ink-3: #51627e2e;
+      --accent: #1e62d0;
+      --accent-soft: rgba(30, 98, 208, 0.09);
+      --amber: #b26f1d;
+      --amber-soft: rgba(178, 111, 29, 0.1);
+      --done: #178a56;
+      --done-soft: rgba(23, 138, 86, 0.1);
+      --part: #b26f1d;
+      --plan: #6b7c98;
+      --plan-soft: rgba(107, 124, 152, 0.12);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0a111f; --bg-raise: #111a2c; --bg-card: #131e33; --line: #24334e;
+    --ink: #e8eef8; --ink-2: #9fb0c9; --ink-3: #64769458;
+    --accent: #5b9dff; --accent-soft: rgba(91,157,255,.13);
+    --amber: #e8a34e; --amber-soft: rgba(232,163,78,.14);
+    --done: #46c98a; --done-soft: rgba(70,201,138,.13);
+    --part: #e8a34e; --plan: #8194b3; --plan-soft: rgba(129,148,179,.14);
+  }
+  :root[data-theme="light"] {
+    --bg: #f4f6fa; --bg-raise: #ffffff; --bg-card: #ffffff; --line: #dde4ef;
+    --ink: #17233a; --ink-2: #51627e; --ink-3: #51627e2e;
+    --accent: #1e62d0; --accent-soft: rgba(30,98,208,.09);
+    --amber: #b26f1d; --amber-soft: rgba(178,111,29,.1);
+    --done: #178a56; --done-soft: rgba(23,138,86,.1);
+    --part: #b26f1d; --plan: #6b7c98; --plan-soft: rgba(107,124,152,.12);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15.5px; line-height: 1.75;
+    margin: 0; padding: 0;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 28px 80px; }
+
+  /* ---------- hero ---------- */
+  .hero {
+    display: grid; grid-template-columns: 1fr 300px; gap: 40px;
+    align-items: center; padding: 72px 0 48px;
+  }
+  .eyebrow {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .18em;
+    color: var(--accent); text-transform: uppercase; margin-bottom: 18px;
+  }
+  h1 {
+    font-size: 52px; font-weight: 800; letter-spacing: -0.01em;
+    line-height: 1.12; margin: 0 0 18px; text-wrap: balance;
+  }
+  h1 .en { color: var(--accent); }
+  .thesis {
+    font-size: 19px; color: var(--ink-2); line-height: 1.7;
+    max-width: 34em; margin: 0; text-wrap: balance;
+  }
+  .thesis strong { color: var(--ink); font-weight: 600; }
+
+  /* radar */
+  .radar { position: relative; width: 300px; height: 300px; }
+  .radar .ring {
+    position: absolute; border: 1px solid var(--line); border-radius: 50%;
+    top: 50%; left: 50%; transform: translate(-50%, -50%);
+  }
+  .radar .r1 { width: 90px;  height: 90px; }
+  .radar .r2 { width: 170px; height: 170px; }
+  .radar .r3 { width: 250px; height: 250px; opacity: .7; }
+  .radar .sweep {
+    position: absolute; inset: 25px; border-radius: 50%;
+    background: conic-gradient(from 0deg, transparent 0deg, transparent 300deg, var(--accent-soft) 340deg, rgba(91,157,255,.35) 360deg);
+    animation: sweep 4.5s linear infinite;
+  }
+  @keyframes sweep { to { transform: rotate(360deg); } }
+  .radar .me {
+    position: absolute; top: 50%; left: 50%; width: 12px; height: 12px;
+    background: var(--accent); border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 5px var(--accent-soft);
+  }
+  .radar .peer {
+    position: absolute; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--done); animation: pulse 3s ease-in-out infinite;
+  }
+  .radar .p1 { top: 24%; left: 63%; }
+  .radar .p2 { top: 62%; left: 26%; animation-delay: 1s; }
+  .radar .p3 { top: 71%; left: 66%; animation-delay: 2s; background: var(--amber); }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 var(--done-soft);} 50% { box-shadow: 0 0 0 8px transparent;} }
+  @media (prefers-reduced-motion: reduce) {
+    .radar .sweep, .radar .peer { animation: none; }
+  }
+
+  /* ---------- stat band ---------- */
+  .stats {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px;
+    background: var(--line); border: 1px solid var(--line); border-radius: 10px;
+    overflow: hidden; margin-bottom: 72px;
+  }
+  .stat { background: var(--bg-raise); padding: 18px 20px 15px; }
+  .stat b {
+    display: block; font-family: var(--mono); font-size: 24px; font-weight: 600;
+    color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.2;
+  }
+  .stat span { font-size: 12.5px; color: var(--ink-2); }
+
+  /* ---------- sections ---------- */
+  section { margin-bottom: 76px; }
+  .sec-label {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .18em;
+    color: var(--accent); text-transform: uppercase; margin-bottom: 10px;
+  }
+  h2 {
+    font-size: 30px; font-weight: 700; margin: 0 0 14px;
+    letter-spacing: -0.01em; text-wrap: balance;
+  }
+  .lede { color: var(--ink-2); max-width: 42em; margin: 0 0 32px; }
+  .lede strong { color: var(--ink); font-weight: 600; }
+
+  /* ---------- flow diagram ---------- */
+  .flow-scroll { overflow-x: auto; padding-bottom: 8px; }
+  .flow { display: flex; align-items: stretch; gap: 0; min-width: 780px; }
+  .flow-step {
+    flex: 1; background: var(--bg-card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px 18px; position: relative;
+  }
+  .flow-step + .flow-step { margin-left: 34px; }
+  .flow-step + .flow-step::before {
+    content: "→"; position: absolute; left: -26px; top: 50%;
+    transform: translateY(-50%); color: var(--accent); font-size: 17px;
+  }
+  .flow-step b { display: block; font-size: 14.5px; margin-bottom: 4px; }
+  .flow-step small { color: var(--ink-2); font-size: 12.5px; line-height: 1.55; display: block; }
+  .flow-step .tech {
+    display: inline-block; font-family: var(--mono); font-size: 10.5px;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 1px 7px; border-radius: 4px; margin-bottom: 8px;
+  }
+  .flow-note { font-size: 13px; color: var(--ink-2); margin-top: 14px; }
+
+  /* ---------- legend & chips ---------- */
+  .legend { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 26px; font-size: 13px; color: var(--ink-2); }
+  .chip {
+    display: inline-block; font-size: 11px; font-weight: 600;
+    padding: 1px 8px; border-radius: 20px; vertical-align: 1px; white-space: nowrap;
+  }
+  .chip.done { color: var(--done); background: var(--done-soft); }
+  .chip.part { color: var(--part); background: var(--amber-soft); }
+  .chip.plan { color: var(--plan); background: var(--plan-soft); }
+
+  /* ---------- feature grid ---------- */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .card {
+    background: var(--bg-card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 22px 24px 18px;
+  }
+  .card h3 { font-size: 16.5px; margin: 0 0 12px; font-weight: 700; }
+  .card h3 .n {
+    font-family: var(--mono); color: var(--accent); font-size: 12px;
+    font-weight: 600; margin-right: 8px;
+  }
+  .card ul { list-style: none; margin: 0; padding: 0; }
+  .card li {
+    padding: 7px 0; font-size: 13.5px; line-height: 1.6; color: var(--ink-2);
+    border-top: 1px solid var(--ink-3);
+    display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
+  }
+  .card li:first-child { border-top: none; }
+  .card li em { font-style: normal; color: var(--ink); font-weight: 550; }
+
+  /* ---------- methodology ---------- */
+  .method { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .method .card { border-left: 3px solid var(--accent); }
+  .method .card p { margin: 0; font-size: 13.5px; color: var(--ink-2); }
+  .method .card h3 { margin-bottom: 8px; }
+
+  /* ---------- roadmap timeline ---------- */
+  .timeline { position: relative; padding-left: 30px; }
+  .timeline::before {
+    content: ""; position: absolute; left: 8px; top: 8px; bottom: 8px;
+    width: 2px; background: var(--line);
+  }
+  .phase { position: relative; padding: 0 0 30px; }
+  .phase:last-child { padding-bottom: 0; }
+  .phase::before {
+    content: ""; position: absolute; left: -28px; top: 7px;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--bg); border: 3px solid var(--amber);
+  }
+  .phase.now::before { background: var(--amber); box-shadow: 0 0 0 5px var(--amber-soft); }
+  .phase h3 { font-size: 16.5px; margin: 0 0 6px; }
+  .phase h3 .tag {
+    font-family: var(--mono); font-size: 11px; color: var(--amber);
+    background: var(--amber-soft); border-radius: 4px; padding: 2px 8px;
+    margin-right: 10px; font-weight: 600; vertical-align: 2px;
+  }
+  .phase p { margin: 0 0 6px; font-size: 13.5px; color: var(--ink-2); max-width: 46em; }
+  .phase .dod {
+    font-size: 12.5px; color: var(--ink-2); background: var(--bg-card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px;
+    display: inline-block; margin-top: 4px;
+  }
+  .phase .dod b { color: var(--done); font-weight: 600; }
+
+  /* ---------- two-col ---------- */
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .duo .card h3 { display: flex; align-items: center; gap: 10px; }
+  .duo .card h3 .ic {
+    width: 26px; height: 26px; border-radius: 7px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent-soft); color: var(--accent);
+    font-family: var(--mono); font-size: 13px; font-weight: 700;
+  }
+  .duo .card li { display: block; }
+  .duo .card li em { display: block; }
+
+  .callout {
+    background: var(--accent-soft); border: 1px solid var(--line);
+    border-radius: 12px; padding: 20px 26px; margin-bottom: 26px;
+  }
+  .callout p { margin: 0; font-size: 15px; }
+  .callout p strong { color: var(--accent); }
+
+  /* ---------- footer ---------- */
+  footer {
+    border-top: 1px solid var(--line); padding-top: 24px;
+    font-size: 12.5px; color: var(--ink-2); line-height: 1.8;
+  }
+  footer .stack { font-family: var(--mono); font-size: 12px; color: var(--accent); margin-bottom: 6px; }
+
+  @media (max-width: 760px) {
+    .hero { grid-template-columns: 1fr; padding-top: 48px; }
+    .radar { margin: 0 auto; }
+    h1 { font-size: 38px; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .grid, .method, .duo { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- print ---------- */
+  @media print {
+    :root, :root[data-theme="dark"], :root[data-theme="light"] {
+      --bg: #ffffff; --bg-raise: #ffffff; --bg-card: #ffffff; --line: #c7d1e0;
+      --ink: #10192c; --ink-2: #43536d; --ink-3: #43536d2e;
+      --accent: #1e62d0; --accent-soft: rgba(30, 98, 208, 0.07);
+      --amber: #8a5a12; --amber-soft: rgba(178, 111, 29, 0.09);
+      --done: #10633e; --done-soft: rgba(23, 138, 86, 0.09);
+      --part: #8a5a12; --plan: #55677f; --plan-soft: rgba(107, 124, 152, 0.1);
+    }
+    body { font-size: 12.5px; }
+    .wrap { max-width: none; padding: 0 6mm 10mm; }
+    .hero { padding: 20px 0 22px; gap: 24px; grid-template-columns: 1fr 200px; }
+    .radar { width: 200px; height: 200px; }
+    .radar .r3 { width: 190px; height: 190px; }
+    .radar .r2 { width: 130px; height: 130px; }
+    .radar .r1 { width: 70px; height: 70px; }
+    .radar .sweep { display: none; }
+    h1 { font-size: 36px; }
+    h2 { font-size: 22px; }
+    section { margin-bottom: 34px; }
+    .stats { margin-bottom: 34px; }
+    .card, .phase, .callout, .stat, .flow-step { break-inside: avoid; }
+    .sec-label, h2, .lede, .legend { break-after: avoid; }
+    .flow-scroll { overflow-x: visible; }
+    .flow { min-width: 0; }
+  }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <div>
+      <div class="eyebrow">Independent Android Prototype · 2026</div>
+      <h1>Local Connect<br><span class="en">离线近场社交</span></h1>
+      <p class="thesis">没有云端服务器，没有账号体系。<strong>两台手机靠近，就是全部的基础设施</strong>——BLE 发现附近的人，双方同意后按需建立 Wi-Fi Direct 直连，资料、聊天、媒体全部点对点传输。</p>
+    </div>
+    <div class="radar" role="img" aria-label="雷达示意图：中心是本机，周围是被发现的附近用户">
+      <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+      <div class="sweep"></div>
+      <div class="me"></div>
+      <div class="peer p1"></div><div class="peer p2"></div><div class="peer p3"></div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b>0</b><span>云端业务服务器 / 账号依赖</span></div>
+    <div class="stat"><b>12,707</b><span>行 Kotlin · 51 个源文件</span></div>
+    <div class="stat"><b>V4</b><span>自研协议 · 9 个活跃帧类型</span></div>
+    <div class="stat"><b>2</b><span>无线栈：BLE + Wi-Fi Direct</span></div>
+    <div class="stat"><b>中 / EN</b><span>双语 UI · 0 Lint Error</span></div>
+  </div>
+
+  <section>
+    <div class="sec-label">01 · How It Works</div>
+    <h2>核心链路：从"附近有人"到"直连聊天"</h2>
+    <p class="lede">难点在于让两台手机<strong>同时可被发现、又同时在发现别人</strong>，且只在双方同意后才建立重连接。项目经过多轮架构迭代，淘汰了"预建 Wi-Fi 群组"等失败路线，收敛到当前方案：</p>
+    <div class="flow-scroll"><div class="flow">
+      <div class="flow-step"><span class="tech">BLE 广播+扫描</span><b>持续发现</b><small>前台服务常驻广播 stable peerId 与资料预览，同时扫描附近设备</small></div>
+      <div class="flow-step"><span class="tech">Radar UI</span><b>雷达呈现</b><small>最多 8 个附近用户稳定排布，头像 / 首字符展示，自动去重与过期清理</small></div>
+      <div class="flow-step"><span class="tech">Consent + Nonce</span><b>双向同意</b><small>Say hi → 对方明确接受；请求携带一次性 nonce，120 秒时效</small></div>
+      <div class="flow-step"><span class="tech">ECDH · AES-GCM</span><b>加密发凭据</b><small>BLE 密钥协商加密下发 Wi-Fi Direct 随机入群凭证，可派生 6 位配对码</small></div>
+      <div class="flow-step"><span class="tech">TCP · V4 帧</span><b>直连传输</b><small>资料、文字、语音、图片、视频、文件分块与断点续传</small></div>
+    </div></div>
+    <p class="flow-note">双方同时互点时按 peerId 字典序自动仲裁角色，规避"双主机"死锁——这是同类 P2P 应用最常见的失败模式之一。仲裁逻辑已实现，双机重复回归验证在测试矩阵中排期。</p>
+  </section>
+
+  <section>
+    <div class="sec-label">02 · Shipped</div>
+    <h2>已完成的功能</h2>
+    <div class="legend">
+      <span><span class="chip done">已实现</span>&nbsp;代码完成，Debug 构建通过</span>
+      <span><span class="chip part">原型</span>&nbsp;可运行，待打磨或真机全量回归</span>
+      <span><span class="chip plan">规划中</span>&nbsp;在路线图中，尚未实现</span>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3><span class="n">A</span>附近发现与雷达</h3>
+        <ul>
+          <li><em>前台服务常驻广播</em>，锁屏 / 后台仍可被发现<span class="chip done">已实现</span></li>
+          <li><em>稳定 peerId 身份</em>，重名 / 改名不再错配<span class="chip done">已实现</span></li>
+          <li><em>雷达页 8 人稳定排布</em>，去重 + 过期驱逐<span class="chip done">已实现</span></li>
+          <li><em>交叉互点自动仲裁</em>，规避双主机死锁<span class="chip part">原型</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="n">B</span>配对与凭据安全</h3>
+        <ul>
+          <li><em>ECDH 密钥协商 + AES-GCM</em> 加密下发入群凭证<span class="chip done">已实现</span></li>
+          <li><em>一次性 nonce 授权</em>，120 秒时效（覆盖凭据领取环节）<span class="chip done">已实现</span></li>
+          <li><em>随机 Wi-Fi 凭据 + 随机会话端口</em>（诊断兼容路径保留固定端口）<span class="chip done">已实现</span></li>
+          <li><em>6 位配对确认码</em>派生<span class="chip part">原型</span></li>
+          <li><em>TCP 会话认证与全链路加密</em>（Phase 1）<span class="chip plan">规划中</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="n">C</span>个人资料系统</h3>
+        <ul>
+          <li><em>交友式资料编辑</em>：基本信息 + 6 媒体位 + 10 个 Prompt<span class="chip done">已实现</span></li>
+          <li><em>Prompt 语音回答</em>录制与播放<span class="chip done">已实现</span></li>
+          <li><em>大媒体文件化传输</em>，缩略图秒开、原图渐进加载<span class="chip done">已实现</span></li>
+          <li><em>对方资料详情页</em><span class="chip part">原型</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="n">D</span>聊天与媒体</h3>
+        <ul>
+          <li><em>文字 / 语音 / 图片 / 视频消息</em>点对点传输<span class="chip done">已实现</span></li>
+          <li><em>文件分块 + SHA-256 校验 + 断点续传</em>（进程存活期间）<span class="chip done">已实现</span></li>
+          <li><em>全屏图片查看</em>：EXIF 旋转、双击 / 捏合缩放<span class="chip done">已实现</span></li>
+          <li><em>语音消息播放器</em>：暂停 / 进度 / 重播<span class="chip done">已实现</span></li>
+          <li><em>基础内容安全过滤</em>（关键词 + 图像启发式）<span class="chip part">原型</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="n">E</span>实时音视频</h3>
+        <ul>
+          <li><em>实时语音通话</em>（TCP PCM 直传）<span class="chip part">原型</span></li>
+          <li><em>实时视频通话</em>（TCP 流 + 码率自适应）<span class="chip part">原型</span></li>
+          <li><em>通话统计面板</em>：延迟 / 吞吐实时显示<span class="chip part">原型</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="n">F</span>产品化基础</h3>
+        <ul>
+          <li><em>中英双语</em>，应用内一键切换<span class="chip done">已实现</span></li>
+          <li><em>Onboarding + 权限引导</em>，蓝牙关闭等异常态提示<span class="chip done">已实现</span></li>
+          <li><em>连接诊断控制台</em>：吞吐测速、信号、日志导出<span class="chip done">已实现</span></li>
+          <li><em>0 Lint Error</em>，2026-07-15 基线构建通过<span class="chip done">已实现</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-label">03 · Method</div>
+    <h2>这个项目是怎么被管理的</h2>
+    <p class="lede">独立开发最容易死于"自我感觉良好"。这个项目用一套<strong>反自欺的工程流程</strong>来对冲：</p>
+    <div class="method">
+      <div class="card">
+        <h3>诚实审计文档体系</h3>
+        <p>项目维护一份"当前状态与审计"作为唯一事实依据，严格区分「代码存在」和「真机验收通过」，所有被舍弃的技术路线都记录原因与日期，防止走回头路。</p>
+      </div>
+      <div class="card">
+        <h3>双 AI 交叉审计</h3>
+        <p>用 Claude 对文档与代码做逐行匹配复审，再用 Codex 对复审结论做独立二次核验——两轮交叉发现并修正了协议文档矛盾、工作量误估等问题。AI 是流程的一部分，而不是答案本身。</p>
+      </div>
+      <div class="card">
+        <h3>两机硬件测试矩阵</h3>
+        <p>验收标准明确为"两台真机（Redmi K70 Ultra + Mi 10）交换主客角色全部通过"，构建通过不等于功能完成；每次失败保留 logcat 与代码版本标识。</p>
+      </div>
+      <div class="card">
+        <h3>失败路线的复盘资产</h3>
+        <p>预建 Wi-Fi 群组、姓名作身份、base64 传大媒体、UDP 音视频……每条失败路线都有归档文档说明为什么失败，成为不可复犯的组织记忆。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-label">04 · Roadmap</div>
+    <h2>未来改进路线</h2>
+    <div class="timeline">
+      <div class="phase now">
+        <h3><span class="tag">Phase 0</span>固定可恢复基线 <span class="chip part">进行中</span></h3>
+        <p>工作树快照、按模块拆分 commit、构建记录与版本关联。</p>
+        <div class="dod"><b>完成定义</b>：任意 APK 都能由明确的代码版本重建</div>
+      </div>
+      <div class="phase">
+        <h3><span class="tag">Phase 1</span>连接稳定性与会话安全</h3>
+        <p>统一扫描协调器解决 MIUI 节流；请求持久化与通知队列；将已有 BLE 密钥协商延伸为 TCP 全链路会话加密与首帧认证；协议按帧类型设边界，防恶意 peer 内存攻击。</p>
+        <div class="dod"><b>完成定义</b>：两机交换角色跑完全部连接用例，重复 5 次零失败</div>
+      </div>
+      <div class="phase">
+        <h3><span class="tag">Phase 2</span>核心体验对齐设计稿</h3>
+        <p>对方资料页升级为沉浸式内容流（hero 封面 / 标签 / 图文交替）；雷达选中卡片与空状态邀请；聊天消息状态（发送中 / 已送达 / 失败重试）；真实录音波形。</p>
+        <div class="dod"><b>完成定义</b>：两机逐屏对照设计稿，层级与交互一致</div>
+      </div>
+      <div class="phase">
+        <h3><span class="tag">Phase 3</span>媒体可靠性与恢复</h3>
+        <p>控制帧优先级（大文件不阻塞消息与挂断）；进程重启后的续传恢复;媒体失败重试与缓存策略。</p>
+        <div class="dod"><b>完成定义</b>：全部传输用例双向通过，断点行为与文案一致</div>
+      </div>
+      <div class="phase">
+        <h3><span class="tag">Phase 4</span>通话、无障碍与发布工程</h3>
+        <p>音视频决策（打磨自研 TCP 方案或迁移标准媒体栈）；TalkBack / 大字体 / 横屏；CI、正式签名、可复现发布。</p>
+        <div class="dod"><b>完成定义</b>：自动化测试上线，可重复签名构建，具备上架条件</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-label">05 · Security &amp; UX Focus</div>
+    <h2>重点改进方向：安全与体验</h2>
+    <div class="duo">
+      <div class="card">
+        <h3><span class="ic">S</span>安全与隐私</h3>
+        <ul>
+          <li><em>TCP 会话全链路加密</em>复用已有 ECDH 基础设施派生会话密钥，认证每条通道首帧——密码学原语已就位，待完成密钥交接与 transcript 绑定。</li>
+          <li><em>peerId 定期轮换</em>固定广播 ID 可被附近观察者长期跟踪；引入按时间纪元轮换 + 已配对方可解析的方案，对齐系统级 MAC 随机化的隐私设计。</li>
+          <li><em>配对码双端仪式化核对</em>两端同时弹出同一 6 位码（类似系统蓝牙配对），这是普通用户唯一能直观理解的"安全感"。</li>
+          <li><em>协议边界加固</em>按帧类型独立限长、有界读取、JSON schema 校验，配 parser 模糊测试。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="ic">U</span>用户体验</h3>
+        <ul>
+          <li><em>空雷达是第一体验</em>新用户最常见的画面是"附近没有人"——空状态给出解释与直接的邀请动作，而不是安静地转圈。</li>
+          <li><em>电量即信任</em>后台扫描降频与广播健康检测，避免出现在系统耗电榜上被用户卸载。</li>
+          <li><em>状态诚实</em>实验性功能明确标注 Experimental，内容过滤不夸称 AI——原型期被用户抓到一次虚假宣称，损失远大于功能缺失。</li>
+          <li><em>消息可靠性可见</em>送达 / 失败 / 重试状态、连接中断提示、传输进度。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-label">06 · Growth</div>
+    <h2>用户增长：密度优先，不是规模优先</h2>
+    <div class="callout">
+      <p><strong>结构性判断：</strong>近场应用的核心指标不是下载量，是<strong>同一物理空间内的用户密度</strong>。100 个分散在全国的用户价值为零，30 个同校用户就能形成完整体验闭环。宣发和产品都围绕这一点设计。</p>
+    </div>
+    <div class="duo">
+      <div class="card">
+        <h3><span class="ic">宣</span>宣发侧（内容与运营）</h3>
+        <ul>
+          <li><em>场景化集中投放</em>大学社团、漫展、桌游店、音乐节——一次打透一个物理场所，与主办方合作把"现场互加"做成活动环节。</li>
+          <li><em>"零互联网"演示短视频</em>两台手机断开互联网、只靠蓝牙与本地直连互传照片、雷达上看到彼此——视觉冲击强、天然适合 B 站 / 短视频平台传播。</li>
+          <li><em>离线 / 无服务器差异化叙事</em>无账号、断网可用：地铁、飞机、演唱会（基站过载）都是现成的故事场景。</li>
+          <li><em>工具获客、社交留存</em>以"安卓跨品牌离线互传"（跨厂商 AirDrop）为入口降低获客阻力，近场社交做留存层。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="ic">码</span>代码侧（增长机制）</h3>
+        <ul>
+          <li><em>离线邀请 = 内置病毒环</em>对方必须安装才能通信，而文件传输能力已就位——"邀请附近的朋友"一键分享安装包，每次真实使用天然是一次装机转化（需配套签名校验与商店链接兜底）。</li>
+          <li><em>活动 / 房间模式</em>输入同一活动码即互相可见，把密度门槛从"陌生人偶遇"降到"主办方发一个码"。</li>
+          <li><em>"再次相遇"通知</em>本地记录聊过的人（可清除），再次出现在附近时 opt-in 提醒——无服务器的天然复访钩子。</li>
+          <li><em>本地统计页</em>发现次数、连接成功率，用户可见可分享——无服务器架构下的最小度量方案。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="stack">Kotlin · Android SDK · BLE GATT · Wi-Fi Direct · TCP / 自研 V4 帧协议 · Material 3</div>
+    <p>本页所有能力状态如实标注：「已实现」指代码完成且通过 2026-07-15 基线构建，「原型」指可运行但待真机全量回归，「规划中」指在路线图中尚未实现。当前聊天 / 信令 / 文件 / 通话通道的会话认证与全链路加密属于「规划中」（Phase 1），BLE 凭据交换加密已实现。数据取自 2026-07 项目工作树与审计文档。独立设计、开发与测试。</p>
+  </footer>
+
+</div>
+
+</body>
+</html>

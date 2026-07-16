@@ -1,82 +1,101 @@
-# LocalConnect（双机直连 · 近场约会 App 原型）
+# Local Connect
 
-两台安卓手机**无路由器直连**的实验项目：从吞吐/延迟/信号测速工具（V1–V3）演进为
-近场约会 App 原型（V4：个人主页 + 文字/语音/视频消息聊天）。
-所有数据只在两台设备间传输，不经过互联网，完全可在断网环境下使用。
+> **文档状态：当前入口（更新于 2026-07-16）**
+>
+> **已完成：** 代码已具备 Android 本地直连、BLE 附近发现、按需建立 Wi-Fi 链路、文字/媒体传输和 V4 协议骨架。
+>
+> **未完成：** 双机完整回归、可靠的同时广播与扫描、用户可验证配对、完整认证与加密、设计稿全部对齐、自动化测试覆盖。
+>
+> **已舍弃或暂停：** V3 手动 Host/Client 主流程、固定凭据、姓名作为设备身份、BLE 承载大文件、单人卡片式发现页；iOS/HarmonyOS/额外设备适配因当前硬件范围暂停。
+> 当前结论与优先级以 [项目现状与综合审计](doc/CURRENT_STATE_AND_AUDIT.md) 为准；旧计划集中在 [doc/old](doc/old/README.md)。
 
-版本演进（git 分支）：
-- `master`（V1）：手动热点 + UDP 发现 + TCP 测速基线
-- `version-2`（V2）：Google Nearby 私有信道实验
-- `version-3`（V3）：双传输（Wi-Fi Direct 2.4GHz 锁频建群 + legacy WPA2 备用加入 + Nearby），
-  连接排障记录见 [VERSION_3_PLAN.md](VERSION_3_PLAN.md)
-- `master-2`（V4）：约会 App 功能层（个人主页、BLE 附近的人、随机凭据直连、聊天/语音/图片/视频消息、实时音视频 MVP），
-  规划与实现记录见 [VERSION_4_PLAN.md](VERSION_4_PLAN.md)
+Local Connect 是一个 Android 端离线近场通信原型。它不依赖云端账号或业务服务器，通过 BLE 发现附近设备，再按需建立 Wi-Fi Direct/局域网链路传输资料、消息和媒体。
 
-端口约定：UDP 45678 发现 · TCP 45679 测速 · TCP 45680 聊天/通话信令 · TCP 45681 聊天邀请/资料信令 · UDP 45682 实时语音 · UDP 45683 实时视频
+## 当前硬件范围
 
-## 架构
+当前可用于开发和验收的设备只有：
 
-- **发现（UDP 45678）**：客户端向广播地址 + 网关发送 `LC_DISCOVER`，主机回复设备信息
-  （思路取自 [LocalSend 协议](https://github.com/localsend/protocol) 的 UDP 组播发现）。
-- **测速（TCP 45679）**：极简版 iperf3 协议——`P` 延迟回显、`D` 主机全速下发、`U` 客户端全速上传，
-  每 200ms 一个吞吐采样，实时画折线图。
-- **信号**：客户端每秒读取 `WifiManager` 的 RSSI / 档位 / 协商速率 / 频段。
-- **能力评估**：由平均速率 + 低谷速率(p10) + RTT 映射到"能支撑什么功能"（阈值可在
-  `CapabilityAssessor.kt` 中调整）。
-- **预留 AI 接口**：`moderation/ContentModerator.kt`，未来接入端侧内容审查模型时替换 `NoopModerator`。
+- Redmi K70 Ultra（ADB 型号 `2407FRK8EC` / `rothko`）
+- Xiaomi Mi 10
+- 一台 Mac（构建、ADB、日志采集）
 
-## 构建
+因此当前完成标准是“两台 Android 手机在交换主客角色后都能通过”；iPhone、HarmonyOS、平板、多节点实验室、云端和专用路由器不作为当前阻塞项。完整步骤见 [双安卓 + Mac 测试矩阵](doc/HARDWARE_TEST_MATRIX.md)。
 
-方式一（命令行，本机已验证）：
+## 当前架构
 
-```powershell
-.\gradlew.bat assembleDebug
+```text
+Android A                          Android B
+   │                                  │
+   ├──── BLE 广播 + 扫描（附近发现） ────┤
+   │                                  │
+   ├──── 用户发起连接 / 接受连接 ────────┤
+   │                                  │
+   └──── Wi-Fi Direct / LAN + TCP ─────┘
+              资料、消息、媒体
 ```
 
-APK 输出在 `app/build/outputs/apk/debug/app-debug.apk`。
+- BLE 是当前附近发现与雷达页的数据来源；目标是每台手机同时可被发现并发现对方。
+- Wi-Fi 链路只在需要资料或聊天传输时建立，避免“启动时两端同时抢建组”的竞态。
+- TCP 承载 V4 帧、Profile、消息和文件分块；协议说明见 [V4 协议](doc/LOCAL_CONNECT_PROTOCOL_V4.md)。
+- UDP 发现仍保留在诊断/兼容路径中，不是当前产品发现页的主架构。
 
-方式二：用 Android Studio 打开本目录，直接 Run。
+### 隐私与安全边界
 
-## 安装到两台手机
+当前数据以本地设备直连为目标，不经过 Local Connect 云端服务器。但“本地直连”不等于已经完成安全通信：现有 pairing code、nonce gate 和协议校验仍属于原型能力，尚未形成双方用户可验证的配对、完整对端认证或经过审计的端到端加密。不要在完成这些工作前宣称“他人绝对无法读取”。
 
-USB 连接手机（开启开发者选项 → USB 调试）：
+## 在当前 Mac 上构建
 
-```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s <设备序列号> install -r app\build\outputs\apk\debug\app-debug.apk
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+./gradlew assembleDebug lintDebug testDebugUnitTest --continue
 ```
 
-或者把 APK 传到手机上直接安装。
+APK 输出：
 
-## 实验流程
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
 
-1. **手机 A（主机）**：打开 App → 先填「我的主页」→ 「作为主机」。主机会创建 Wi-Fi Direct 群组，并通过 BLE 广播“附近的人”资料预览。
-2. **手机 B（客户端）**：打开 App → 先填「我的主页」→ 「作为客户端」→ 点「扫描附近的人（BLE）」。
-3. 客户端点选主机资料卡，核对 6 位确认码后点「加入并聊天」。客户端会用 BLE 加密读取的一次性凭据加入主机群组。
-4. 双方任一方点「进入聊天」后，对方会收到带完整 profile 照片的邀请弹窗。
-5. 在备注栏写上当前条件（如 `1米无遮挡`、`5米+一堵墙`），点「完整」跑 延迟+下载+上传。
-6. 改变距离/遮挡，重复测试。建议矩阵：
-   - 距离：0.5m / 3m / 8m / 15m / 30m
-   - 遮挡：无 / 一堵墙 / 两堵墙 / 人体遮挡（手机装口袋）
-   - 频段：如果主机热点支持，分别测 2.4GHz 和 5GHz（5GHz 快但穿墙差）
-7. 点「导出 CSV」把记录分享出来（微信/邮件/网盘），汇总分析 RSSI ↔ 吞吐的对应关系。
+安装到指定手机：
 
-## RSSI → 预期能力参考（理论值，等实测校准）
+```bash
+adb devices -l
+adb -s <device_serial> install -r app/build/outputs/apk/debug/app-debug.apk
+```
 
-| RSSI | 信号 | 典型热点吞吐 | 可支撑功能 |
-|---|---|---|---|
-| ≥ -55 dBm | 极好 | 100–400+ Mbps (5G) / 30–80 (2.4G) | 全部：1080p 视频、大文件秒传 |
-| -55 ~ -67 | 良好 | 30–150 Mbps | 1080p 视频通话、快速文件传输 |
-| -67 ~ -75 | 一般 | 5–40 Mbps | 720p 视频、图片秒发、语音无压力 |
-| -75 ~ -82 | 较差 | 1–10 Mbps | 语音通话、图片慢传、文字流畅 |
-| < -82 dBm | 很差 | <2 Mbps，易断流 | 只保文字/低码率语音，需重连策略 |
+如果在 Windows PowerShell 中打开的是另一个工作副本，命令中的 APK 相对路径不变；关键是先让 VS Code/终端的根目录指向该副本。当前审计只以本目录 `Local Connect` 为准，不再同时编辑 `Local Connect back`。
 
-注意：RSSI 相同的情况下，2.4GHz 与 5GHz、不同手机芯片的实际吞吐差异很大——这正是要实测的原因。
-实时功能（音视频通话）看**低谷速率 p10** 和 RTT，文件传输看**平均速率**。
+## 两机验收顺序
 
-## 开源参考
+1. 两台手机都安装同一 APK，授予蓝牙、附近设备、位置/通知等系统实际要求的权限。
+2. 两台手机同时停留在 Nearby，确认 A 能看到 B 且 B 能看到 A。
+3. A 发起连接，B 接受；验证双方资料、文字、图片、视频和语音消息。
+4. 断开并交换角色，由 B 发起连接，重复主流程。
+5. 在拒绝权限、关闭蓝牙、锁屏/回前台、进程重启和文件传输中断后重测。
+6. 每项结果和日志按 [硬件测试矩阵](doc/HARDWARE_TEST_MATRIX.md) 记录，不用肉眼印象代替证据。
 
-- [iperf3 安卓预编译](https://github.com/davidBar-On/android-iperf3)、[CellularLab (iPerf3 安卓客户端)](https://github.com/Abhi5h3k/CellularLab) — 吞吐测试协议参考
-- [LocalSend 协议文档](https://github.com/localsend/protocol) — 局域网 UDP 发现 + REST 传输
-- [WiFiAnalyzer (VREM)](https://github.com/VREMSoftwareDevelopment/WiFiAnalyzer) — RSSI/信道读取参考
-- 后续近场发现：Google [Nearby Connections API](https://developers.google.com/nearby/connections/overview)（BLE + Wi-Fi Direct 自动切换）
+## 诊断与距离提示
+
+RSSI 只能用于“更近/更远”的粗粒度提示。室内墙体、人体遮挡、手机天线与发射功率都会造成明显波动；不要把它展示为精确米数。诊断页可保留原始 RSSI、连接状态、吞吐、RTT 与导出记录，用户界面则应使用模糊距离等级。
+
+## 文档入口
+
+- [独立项目展示页](local-connect-showcase.html)：Claude 生成的单文件展示页，可离线直接打开，支持自适应主题、移动端阅读和打印导出 PDF；另有深/浅两张长图 PNG（`local-connect-showcase-dark/light.png`）用于聊天工具直接发送。
+- [项目现状与综合审计](doc/CURRENT_STATE_AND_AUDIT.md)：合并 11:52 初审与完整 session/code 审计后的当前结论；2026-07-16 已回写复审修正项。
+- [文档-代码复审与增长建议](doc/CLAUDE_AUDIT_REVIEW_AND_GROWTH.md)：Claude 逐条复审 + Codex 二次核验，含安全/增长补充意见。
+- [双安卓 + Mac 测试矩阵](doc/HARDWARE_TEST_MATRIX.md)：唯一现实硬件下的验收步骤。
+- [V4 协议](doc/LOCAL_CONNECT_PROTOCOL_V4.md)：当前协议格式、已有能力与安全缺口。
+- [文档索引](doc/README.md)：当前文档和维护规则。
+- [历史归档](doc/old/README.md)：过时、被替代或暂停的计划及原因。
+
+## 历史演进
+
+- V3：手动 Host/Client、固定凭据与早期 TCP/UDP 实验，已归档为 [VERSION_3_PLAN](doc/old/VERSION_3_PLAN.md)。
+- V4：转向结构化帧、BLE 发现、按需 Wi-Fi 链路、Profile/文件分块和新 UI；当前状态以综合审计和 V4 协议为准。
+
+参考阅读（非当前实现承诺）：
+
+- [Android Wi-Fi Direct](https://developer.android.com/develop/connectivity/wifi/wifip2p)
+- [Bluetooth Low Energy overview](https://developer.android.com/develop/connectivity/bluetooth/ble/ble-overview)
+- [Google Nearby Connections](https://developers.google.com/nearby/connections/overview)

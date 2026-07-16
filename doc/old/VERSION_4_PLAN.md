@@ -1,5 +1,12 @@
 # LocalConnect Version 4 Plan — 近场约会 App 雏形
 
+> **文档状态：SUPERSEDED IMPLEMENTATION LOG / 历史归档。**
+> **记录时间：主要为 2026-07-06 至 2026-07-08；归档时间：2026-07-15。**
+> **已完成：** BLE 发现、随机群组凭据、ECDH/AES-GCM 凭据交换、Profile/聊天/媒体 MVP、动态端口、规则审查和 TCP 实时音视频原型。
+> **未完成：** 真正的端到端会话认证、稳定两机状态机、测试、CI、样例级 UI、真实端侧审查、生产级音视频。
+> **已舍弃或被替代：** 固定 host/client 用户流程、固定凭据、name 作为主身份、UDP 音视频、Profile 大媒体 base64、PROFILE_CHUNK。文中逐轮“已修复”仅表示当时构建/局部验证，不等于当前真机验收。
+> **当前依据：** [../CURRENT_STATE_AND_AUDIT.md](../CURRENT_STATE_AND_AUDIT.md)。当前协议见 [../LOCAL_CONNECT_PROTOCOL_V4.md](../LOCAL_CONNECT_PROTOCOL_V4.md)。
+
 ## 产品定位
 
 在 V3 验证成功的"无路由器双机直连"链路上，构建 dating app 的核心体验：
@@ -13,8 +20,8 @@
 | 传输层 | Wi-Fi Direct 群组（2.4GHz 锁频）+ legacy WPA2 加入 + TCP | ✅ V3 已验证 |
 | 发现层 | BLE 广播/扫描（"附近的人"列表数据源）+ GATT 加密凭据交换 | ✅ M2 已实现 |
 | 会话层 | 聊天协议（TCP 45680，帧格式见下） | 🔨 M1 本次实现 |
-| 安全层 | ContentModerator 审查管线（当前 Noop，未来端侧模型） | 🔨 M1 接入通路 |
-| 媒体层 | 语音/视频消息（文件传输）；UDP 实时语音 + MJPEG 实时视频 | ✅ M3 MVP 已实现 |
+| 安全层 | ContentModerator 审查管线（当前 KeywordModerator 规则基线，未来端侧模型） | 🔨 M4 规则版已接入 |
+| 媒体层 | 语音/视频消息（文件传输）；TCP 实时语音 + TCP 整帧 MJPEG 实时视频 | ✅ M3 MVP 已实现，WebRTC/H.264 仍待评估 |
 
 ## 里程碑
 
@@ -32,7 +39,7 @@
 |---|---|
 | `model/UserProfile.kt` | 资料数据类 + JSON 序列化 + `ProfileStore`（SharedPreferences 持久化） |
 | `ProfileActivity.kt` + `activity_profile.xml` | 主页编辑页（首页「我的主页」进入） |
-| `chat/ChatProtocol.kt` | 端口 45680、帧类型常量、64MB 负载上限 |
+| `chat/ChatProtocol.kt` | 端口 45680、帧类型常量、256MB 负载上限（M1.4 起） |
 | `chat/ChatSession.kt` | 双工 TCP 会话：主机监听 / 客户端 15 次重试连接；大文件 64KB 分块流式读写；单线程发送队列 |
 | `chat/ChatMessage.kt` | 消息 UI 模型（IN / OUT / SYSTEM 三种方向） |
 | `chat/MessageAdapter.kt` + `item_message.xml` | RecyclerView 气泡（左右对齐、系统消息居中灰字） |
@@ -99,11 +106,12 @@
 3. **聊天加图片 + 端侧涉黄审查** → 聊天新增 📷 图片消息（`TYPE_IMAGE`，相册选取→压到
    1280px JPEG→发送；气泡内缩略图，点击全屏查看）。**收到的图片先过
    `ContentModerator.analyzeImage()` 再渲染**：判定非 OK 则打码（马赛克缩略图 +
-   "⚠️ 敏感图片已打码 点击查看"），点击才显示原图。当前 `KeywordModerator.analyzeImage`
-   恒返回 OK（占位接口），接入端侧 NSFW 模型（M4 步骤 2）后管线无需改动即自动生效
+   "⚠️ 敏感图片已打码 点击查看"），点击才显示原图。（当时 `analyzeImage`
+   还是恒返回 OK 的占位接口——M4 步骤 2a 之后已替换为肤色占比启发式，见下）
 
-M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真实调用**，只差替换为
-真实端侧 NSFW 模型（候选 TFLite NSFW / MediaPipe ImageClassifier）。
+M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真实调用**，当前实现是
+肤色像素占比启发式（阈值 0.42/0.58），只差替换为真实端侧 NSFW 模型
+（候选 TFLite NSFW / MediaPipe ImageClassifier，步骤 2b）。
 
 #### M1.4 实测反馈修复（2026-07-07 第四轮）
 
@@ -128,8 +136,8 @@ M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真
 #### M1 已知限制
 
 - 聊天为 1 对 1 单连接；主机退出聊天页即断开，重进重连
-- 记录只存内存与缓存目录，退出即焚（隐私定位，持久化留待产品决策）
-- 语音/视频消息仍为整文件传输后播放；实时语音走 UDP 45682，实时视频走 UDP 45683
+- "我的主页"资料持久化在本机 SharedPreferences；聊天正文只在当前 Activity 内存中显示；聊天媒体写入本次会话 cache 子目录，并在聊天页销毁时删除
+- 语音/视频消息仍为整文件传输后播放；实时语音走 TCP 音频帧，实时视频走 TCP 整帧 MJPEG（端口由 SessionPorts 随机会话协商，旧固定端口仅作 fallback）
 - 收到的语音/图片/视频都进入 `ContentModerator` 管线；语音 ASR 仍待端侧模型接入
 
 ### M2（✅ 已实现）：BLE 发现层
@@ -141,11 +149,11 @@ M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真
 
 - **广播（主机）**：`BluetoothLeAdvertiser`，AdvertiseData 只携带 128-bit SERVICE_UUID
   （31 字节预算所限）；ScanResponse 的 ServiceData 携带昵称（UTF-8，安全截断到 ≤18 字节）
-- **凭据交换**：主机开 `BluetoothGattServer`，只读特征 CRED_CHAR 返回 JSON
-  `{ssid, pass, ip, name}`——凭据取自 `requestGroupInfo()` 的**真实群组信息**，
-  与建群方式（config/legacy）解耦
+- **凭据交换**：主机开 `BluetoothGattServer`。旧 `CRED_CHAR` 只返回
+  `secure_credentials_required`；真实 `{ssid, pass, ip, name, ports}` 只经
+  `SECURE_CRED_CHAR_UUID` 下发（客户端写入临时公钥，双方 ECDH 后用 AES-GCM 加密）
 - **客户端**：`ScanFilter` 按 SERVICE_UUID 过滤（不会扫到无关蓝牙设备）→
-  列表按 MAC 去重展示 → 点选 → `connectGatt` → `requestMtu(256)`（默认 MTU 23 装不下
+  列表按 MAC 去重展示 → 点选 → `connectGatt` → `requestMtu(517)`（默认 MTU 23 装不下
   凭据 JSON）→ 读特征 → `WifiNetworkSpecifier` 加入 → 自动填 IP
 - UUID：SERVICE `c0de0001-1c0a-4b5e-9d2a-3c4d5e6f7a8b`、CRED `c0de0002-…`（见 `ble/BleConstants.kt`）
 
@@ -176,30 +184,31 @@ M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真
 
 ### M3（🔨 实时语音已实现）：实时语音/视频通话
 
-**端口**：TCP 45680 聊天内通话信令 · UDP 45682 语音 · UDP 45683 视频
+**端口**：聊天内 `CALL_SIGNAL` 走聊天 TCP 帧；实时语音/视频媒体端口由 `SessionPorts` 随机会话协商（旧固定端口仅作 fallback）
 
 #### M3.1（✅ 已实现）：实时语音 MVP
 
-- 聊天 TCP 45680 新增 `CALL_SIGNAL` 帧：`CALL_INVITE_AUDIO / CALL_INVITE_VIDEO / CALL_ACCEPT_* / CALL_REJECT / CALL_BYE`
-- 媒体走 UDP 45682，16kHz mono PCM16，20ms 一包，包头含 seq/timestamp
-- `RealtimeAudioCall` 使用 `AudioRecord(VOICE_COMMUNICATION)` + `AudioTrack`，启用系统 AEC/NS（可用时）
+- 聊天帧新增 `CALL_SIGNAL`：`CALL_INVITE_AUDIO / CALL_INVITE_VIDEO / CALL_ACCEPT_* / CALL_REJECT / CALL_BYE`
+- 媒体走 TCP 长度前缀帧，16kHz mono PCM16，20ms 一帧；拥塞时丢旧帧，避免延迟无限堆积
+- `RealtimeAudioCall` 使用 `AudioRecord(MIC)` + `AudioTrack`，启用系统 AEC/NS（可用时）
 - 聊天页新增「实时语音」按钮：发起、接听、拒绝、挂断均可用
 
 #### M3.2（✅ MVP 已实现）：实时视频流
 
 - 聊天页「视频通话」按钮支持发起、接听、拒绝、挂断
-- CameraX `ImageAnalysis` 采集 320x240 前摄帧，JPEG(45) 压缩后按 1000B UDP 分片，经 45683 发送
-- 远端按 frameId/chunkIndex 重组后实时显示，本地小窗显示当前采集帧
+- **当前实现（2026-07-07 传输层重写后）**：CameraX `ImageAnalysis` 采集 320x240 前摄帧，
+  JPEG 质量自适应（28–58，默认 42，按本地发送队列拥塞调节），**整帧走双工 TCP 长度前缀流**
+  （协商端口，旧 45683 为回退候选），本地小窗显示当前采集帧
+- 历史备注：最初 MVP 为 JPEG(45) + 1000B UDP 分片 + frameId/chunkIndex 重组，中间打过
+  "UDP 学习来源地址回发 + 降 240x180/JPEG(32)"的补丁——这些已被 TCP 重写整体取代，仅留档
 - 当前是 MJPEG MVP，便于快速验证直连带宽/延迟；后续可替换为下方 H.264/MediaCodec 设计以降低码率
-- 2026-07-07 实测修复：主机→客户端单向不通时，视频 UDP 改为学习收到包的真实 `address:port` 后回发；同时降到 240x180/JPEG(32)/约 4.5fps 减少卡顿
 
 - **信令帧**：CALL_INVITE / ACCEPT / REJECT / BYE / BITRATE_HINT
-- **语音链路**：AudioRecord（VOICE_COMMUNICATION 音源，48kHz 单声道）→ MediaCodec AAC
-  32kbps → 自定帧头（seq + timestamp）→ UDP → 50–100ms 抖动缓冲 → 解码 → AudioTrack；
-  回声消除用系统 `AcousticEchoCanceler`
-- **视频链路**：CameraX → Surface 直入 MediaCodec H.264 baseline → 分片 ≤1200B UDP 包 →
-  组帧 + 丢帧策略（P 帧丢弃直到下一 I 帧）→ 解码渲染 SurfaceView；关键帧间隔 2s
-- **码率自适应**（档位直接使用 V3 实测的 RSSI↔吞吐 数据校准）：
+- **当前语音链路**：AudioRecord（MIC，16kHz PCM）→ 有界发送队列 → TCP 长度前缀帧 →
+  AudioTrack；回声消除用系统 `AcousticEchoCanceler`，拥塞时丢旧音频帧避免延迟无限堆积
+- **当前视频链路**：CameraX ImageAnalysis → 320x240 JPEG → 有界发送队列 →
+  TCP 长度前缀整帧 MJPEG → ImageView 渲染
+- **设计目标（未完整落地）**：码率自适应原计划按 V3 实测的 RSSI↔吞吐 数据校准：
 
 | 客户端 RSSI | 档位 |
 |---|---|
@@ -207,6 +216,8 @@ M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真
 | -60 ~ -72 | 720p / 2 Mbps |
 | -72 ~ -80 | 360p / 800 kbps |
 | < -80 | 关视频，纯语音 |
+
+当前代码实际只做了基于本地发送队列拥塞的 JPEG 质量和帧间隔微调（约 320x240，q28-q58），还没有实现 RSSI 分档分辨率切换，也没有 WebRTC/RTP/H.264。
 
 - **备选**：集成 WebRTC（约 +15MB 体积，换成熟的拥塞控制/抖动缓冲/AEC）；
   MVP 先自研管线验证直连带宽，效果不达标再换
@@ -242,10 +253,13 @@ M4 步骤 2 状态更新：图片审查**管线已就位并在收图路径上真
 | CALL_SIGNAL | 6 | UTF-8 通话信令 |
 
 主机监听 45680（与测速 45679 并存），客户端带重试连接（对方可能晚进聊天页）。
-大文件按 64KB 分块流式读写，负载上限 64MB。断连（EOF）→ 界面提示对方已离开。
+大文件按 64KB 分块流式读写，负载上限 256MB（M1.4 起）。断连（EOF）→ 界面提示对方已离开。
+（此表为 M1 历史记录；当前完整帧表——含 HELLO/FILE_CHUNK/FILE_CONTROL——见
+[LOCAL_CONNECT_PROTOCOL_V4.md](../LOCAL_CONNECT_PROTOCOL_V4.md)。）
 
 ## 已知取舍
 
 - M1 的视频用系统相机 Intent（零权限、零依赖），画质/时长受限 —— M3 换 CameraX
-- 资料/聊天记录只存内存与缓存目录，退出即焚 —— 符合"私密"定位，持久化留待产品决策
+- 资料持久化在本机；聊天正文只在内存中显示；聊天媒体使用本次会话 cache 子目录并在聊天页销毁时清理。严格的跨进程/崩溃恢复后"退出即焚"仍待产品和协议层定义
 - 固定群组凭据已在 M2 替换为每会话随机凭据；客户端必须通过 BLE 加密凭据加入
+- **资料媒体（2026-07-08 重构）**：照片/视频不再 base64 内联进资料 JSON，改为文件存储（`filesDir/profile-media/`）+ `FILE_CHUNK(purpose=profile)` 流式传输；资料 JSON 只留描述符 + 小缩略图。解决了导入大视频 OOM，照片可存全清晰度并"先缩略图后高清"渐进升级。详见 [LOCAL_CONNECT_PROTOCOL_V4.md](../LOCAL_CONNECT_PROTOCOL_V4.md) 与 [DOC_CODE_AUDIT.md](DOC_CODE_AUDIT.md)。头像与 prompt 语音仍为小体积内联 base64。视频禁用开关列为后续 Phase 2。

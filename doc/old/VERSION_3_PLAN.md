@@ -1,5 +1,12 @@
 # LocalConnect Version 3 Direct-Only Plan
 
+> **文档状态：COMPLETED AS HISTORY / 历史归档。**
+> **版本阶段：V3；自 2026-07-07 进入 V4 后不再作为当前实现计划。**
+> **已完成：** Wi‑Fi Direct、legacy WPA2 加入、测速和基础诊断为 V4 提供了传输基线。
+> **未完成：** V3 中未收敛的 OEM 兼容与 Wi‑Fi 恢复问题已转入 V4 当前 backlog。
+> **已舍弃：** 手工固定主机/客户端作为普通用户主流程、固定凭据和预先建群；诊断功能仅保留为开发工具。
+> **当前依据：** [../CURRENT_STATE_AND_AUDIT.md](../CURRENT_STATE_AND_AUDIT.md)。
+
 ## Corrected target
 
 Version 3 is for Android-to-Android validation with no intermediary network device:

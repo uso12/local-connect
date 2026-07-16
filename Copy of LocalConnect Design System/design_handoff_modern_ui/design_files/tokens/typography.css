@@ -1,0 +1,26 @@
+/* LocalConnect — type tokens
+   No custom brand typeface: the app deliberately uses the OS default (Roboto on
+   Android / SF on iOS) to mimic Apple/iOS system-font restraint. On web we mirror
+   that with a native system-font stack, including CJK fallbacks since the primary
+   copy locale is Simplified Chinese with an English localization. */
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif; /* @kind font */
+  --font-mono: ui-monospace, Consolas, monospace; /* @kind font */
+
+  /* type scale — from UI_REDESIGN_PLAN.md §二 (字体) */
+  --text-display-size: 28px;   /* name · age on peer card */
+  --text-display-weight: 700;
+  --text-title-size: 20px;     /* section / screen titles */
+  --text-title-weight: 600;
+  --text-body-size: 16px;      /* body copy — never smaller than 15px */
+  --text-body-weight: 400;
+  --text-caption-size: 13px;   /* metadata, timestamps */
+  --text-caption-weight: 500;
+  --text-label-size: 11px;     /* eyebrow labels — uppercase, tracked */
+  --text-label-weight: 600;
+  --text-label-tracking: 0.08em;
+
+  --line-height-base: 1.4;
+}

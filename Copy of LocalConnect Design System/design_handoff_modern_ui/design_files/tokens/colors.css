@@ -1,0 +1,62 @@
+/* LocalConnect — color tokens
+   Source: UI_REDESIGN_PLAN.md §二 (色彩) — dark-first, warm-black, single accent.
+   Base values first, semantic aliases below. */
+
+:root {
+  /* ---- base palette ---- */
+  --black-1: #0E0D12;   /* app background — warm near-black */
+  --black-2: #17151E;   /* surface */
+  --black-3: #1F1C28;   /* elevated surface */
+  --black-4: #1B1723;   /* profile canvas panel (as-built) */
+  --black-5: #14111B;   /* input field fill (as-built) */
+
+  --line-1: #3B3348;    /* panel stroke */
+  --line-2: #30293B;    /* field stroke */
+
+  --white-1: #F5F3F8;   /* primary text on dark */
+  --white-2: #F8FAFC;   /* headline text (as-built, near-white) */
+  --grey-1: #A9A4B8;    /* secondary text */
+  --grey-2: #A7A1B5;    /* secondary text (as-built variant) */
+  --grey-3: #6E6880;    /* tertiary / muted text */
+  --grey-4: #7C738E;    /* placeholder / hint text */
+
+  --violet-1: #C7B9FF;  /* light accent — section eyebrows */
+  --violet-2: #8A6BFF;  /* primary accent — warmed from legacy #7C4DFF */
+  --violet-3: #7C4DFF;  /* legacy accent, superseded — kept for reference only */
+
+  --success-1: #4ADE80;
+  --warning-1: #FBBF24;
+  --danger-1: #FB7185;
+
+  --bubble-white: #FFFFFF; /* incoming/legacy bubble fill, as-built */
+
+  /* ---- semantic aliases ---- */
+  --surface-app: var(--black-1);
+  --surface-card: var(--black-2);
+  --surface-card-elevated: var(--black-3);
+  --surface-canvas: var(--black-4);
+  --surface-field: var(--black-5);
+
+  --border-panel: var(--line-1);
+  --border-field: var(--line-2);
+
+  --text-primary: var(--white-1);
+  --text-headline: var(--white-2);
+  --text-secondary: var(--grey-1);
+  --text-tertiary: var(--grey-3);
+  --text-placeholder: var(--grey-4);
+  --text-eyebrow: var(--violet-1);
+
+  --accent: var(--violet-2);
+  --accent-pressed: #7A58F0;
+  --accent-on: #FFFFFF;
+
+  --status-success: var(--success-1);
+  --status-warning: var(--warning-1);
+  --status-danger: var(--danger-1);
+
+  --bubble-incoming: var(--black-3);
+  --bubble-incoming-text: var(--white-1);
+  --bubble-outgoing: var(--violet-2);
+  --bubble-outgoing-text: #FFFFFF;
+}

@@ -1,0 +1,365 @@
+# Local Connect 当前状态与合并审计
+
+> **文档状态：CURRENT / 当前项目事实与 backlog 的首要依据。**
+> **固定时间：2026-07-15（America/Chicago）。**
+> **合并来源：** 2026-07-15 11:52 AM 的初步结论、11:53 AM 的旧审计回答，以及完整阅读相关 Claude/Codex sessions 后重新核实代码所得的最近审计。
+> **2026-07-16 增量更新：** 回写 [CLAUDE_AUDIT_REVIEW_AND_GROWTH.md](CLAUDE_AUDIT_REVIEW_AND_GROWTH.md) 中经 Claude 复审并由 Codex 二次确认的修正项——仓库计数口径、Profile base64 边界、20 秒 re-arm 原因、SignalChannel/ECDH 工作量口径、peerId 轮换 backlog、发布工程实际缺口；协议文档 HELLO 示例已同步修复。
+> **2026-07-16 Phase 0 执行更新：** 原始脏工作树已固定为 `backup/pre-phase0-20260716` / `e54d79d`，并在 `phase0/recoverable-baseline` 按 Pairing/Security、Profile/Media、UI、Presence、Docs/Tests 拆分；每个分类提交均独立执行 assemble/lint/unit gate。提交映射、恢复命令与 `NO-SOURCE` 说明见 [PHASE0_BASELINE.md](PHASE0_BASELINE.md)。
+> **已完成：** 相关 session 全量盘点与去重、当前代码复核、Mac 构建/Lint 刷新、文档归档；产品代码已具备 BLE presence + scan、按需 Wi‑Fi Direct、stable peerId、Radar/Profile/Chat/媒体 MVP。
+> **未完成：** 两机完整回归、稳定 BLE 状态机、请求持久化、会话身份认证与全链路加密、协议边界、自动测试/CI、样例级 Profile/Chat/Voice/Diagnostics、生产级实时音视频。
+> **已舍弃或暂停：** 旧固定 host/client 普通用户流程、预先创建 Wi‑Fi Direct 群、`startDualPresence`、name 作为身份、Profile 大媒体 base64/大 BLE、PROFILE_CHUNK、UDP 实时音视频、Tinder 单人卡片栈、当前阶段的 iOS/HarmonyOS 实施。具体起始时间见本文“已舍弃与暂停”。
+
+## 1. 本文如何处理两份回答的差异
+
+11:52–11:53 AM 的回答是一次有价值但不完整的代码审计。当时还没有读完所有相关 Claude/Codex sessions，也没有成功刷新当天构建数据，因此其中一些判断后来被当前工作树修正。
+
+完整 session 审读覆盖：
+
+- Claude：3 个相关主会话、10 个相关子代理会话和 1 份双机 logcat。
+- Codex：7 个与 Local Connect cwd/内容匹配的主/子会话。
+- 迁移前后的 `.claude`、`.claude-before-migration`、`.codex`、`.codex-before-migration` 均检查并去重。
+- TRADE、Sifi-images、Tauri 等无关记录已按路径和内容排除。
+
+采用规则：
+
+1. 当前源码和 2026-07-15 构建结果优先于旧回答。
+2. 真实两机日志优先于“build passed”或会话中的“已修复”自述。
+3. 尚未按 [HARDWARE_TEST_MATRIX.md](HARDWARE_TEST_MATRIX.md) 跑过的功能，只能标记为“代码存在/待真机验证”，不能标记为“验收完成”。
+
+### 11:52 审计条目的当前结论
+
+| 11:52 审计主题 | 2026-07-15 当前状态 | 修正说明 |
+| --- | --- | --- |
+| Stable peer identity | 部分完成 | 已有持久随机 `peerId`，Radar 和 crossed-tap 主路径使用精确 ID；legacy peer 仍有 nickname substring fallback |
+| Consent/credential binding | 部分完成 | 已有 request nonce、一次性授权、120 秒时效和 BLE ECDH/AES-GCM；尚未绑定完整 transcript/peer key，TCP session 未认证 |
+| Presence lifecycle | 部分完成 | 已成为前台服务，可后台广播；20 秒强制重启 GATT/广告以及扫描节流仍是风险 |
+| Connection recovery | 部分完成 | direct flow 有 token/watchdog/90 秒预算；尚无统一状态机、持久请求和完整可取消错误模型 |
+| Image safety/EXIF/zoom | 代码层面大部分完成 | 已 bounds-first 采样、EXIF 修正、fit-center/缩放；仍用 framework ExifInterface，且缺两机回归/无障碍 close 控件 |
+| Radar 6–8 人、稳定位置、fallback | 大部分完成 | 当前最多 8 人、稳定排布、无头像显示首字符、stale eviction；缺样例底部选中资料卡和 `+N` |
+| Peer/Profile visual parity | 未完成 | 我的编辑页部分接近；他人 Profile 仍是通用 ProfileCard，不是样例 hero/chips/green-flags 内容流 |
+| Voice playback | 部分完成 | 暂停/继续/进度/重播已有；波形仍由文件路径 hash 生成，不是真实 amplitude |
+| Diagnostics consolidation | 未完成 | 设置仍先选择 Host/Client 两套旧控制台 |
+| Lint gate | 错误已清零，警告未清 | 旧回答的 12 errors/154 warnings 已过时；当前为 0 errors/160 warnings |
+| Automated tests/CI | 未完成 | `testDebugUnitTest` 为 NO-SOURCE，没有 unit/instrumentation tests，也没有 CI |
+| Source-control cleanup | 未完成 | 当前仍有 38 个 tracked modified 与 104 个 untracked 文件 |
+
+## 2. 唯一真实硬件范围
+
+当前只能依赖：
+
+- Redmi K70 Ultra（ADB 曾显示 `2407FRK8EC / rothko`）。
+- Xiaomi Mi 10。
+- 一台 Mac，负责源码、Gradle/JDK 17、Android SDK、ADB 和 logcat。
+
+因此：
+
+- 所有网络、Profile、Chat 和音视频验收必须让两台手机交换 host/client 或发起/接收角色。
+- Mac 可以执行静态检查、单元测试、构建、安装和日志收集，但不能替代第二台真实手机的 OEM/BLE/Wi‑Fi/音频验证。
+- 不把 iPhone、HarmonyOS、第三台 Android、平板、专用路由器或硬件实验室列为当前阻塞项。
+- 具体执行矩阵见 [HARDWARE_TEST_MATRIX.md](HARDWARE_TEST_MATRIX.md)。
+
+## 3. 当前构建与仓库基线
+
+2026-07-15 在 Mac 重新运行：
+
+```bash
+./gradlew assembleDebug lintDebug testDebugUnitTest --continue
+```
+
+结果：
+
+- `assembleDebug`：成功。
+- `lintDebug`：成功，0 errors / 160 warnings。
+- `testDebugUnitTest`：NO-SOURCE。
+- Gradle 报告存在将来与 Gradle 9 不兼容的 deprecated features。
+- `git diff --check`：无 whitespace error。
+
+仓库状态（2026-07-16 复核，计数必须写明口径）：
+
+- 分支：`master-3`。
+- HEAD：`a0964cf`，commit 本身停留在 2026-07-07 左右的状态。
+- 37 个 tracked modified + 2 个 tracked deleted，约 6089 additions / 1096 deletions。
+- untracked：默认目录折叠口径（`git status --porcelain`）为 77 条；展开口径（`--untracked-files=all`）为 113 个文件。2026-07-15 文档整理前的 104 是历史快照，不再作为当前值引用。
+- 绝大多数当前 Presence/ReUI/Profile media 新文件尚未形成可恢复 commit。
+- 2026-07-16 新增 untracked 交付物：`local-connect-showcase.html` 与深/浅两张长图 PNG（对外展示页，见根 README），以及 `doc/CLAUDE_AUDIT_REVIEW_AND_GROWTH.md`。
+- 最大 Kotlin 类约为：ClientActivity 1241 行、ChatActivity 1066、ProfileActivity 1037、ChatSession 737、BleScanner 696、MainActivity 599。
+
+结论：当前产品能力主要存在于脏工作树中。实施 P0 前必须先建立 checkpoint；`Local Connect back` 在迁移后的当前磁盘上已经不存在，应重新创建只读快照或用明确 git tag/branch 取代双份可编辑源码。
+
+## 4. 当前正确架构
+
+```text
+两台手机持续 BLE presence 广播 + BLE 扫描
+                    │
+                    ├─ 雷达显示轻量 Profile preview
+                    │
+                    └─ 一方 Say hi / 对方明确接受
+                               │
+                               ▼
+                    按需创建 Wi‑Fi Direct 群
+                               │
+                               ▼
+                 TCP Chat / Profile / File / Diagnostics
+```
+
+这条路线解决的是：在没有 Wi‑Fi group 时，两台手机都可以同时作为 BLE advertiser 和 scanner；只有用户接受后才决定谁成为 Wi‑Fi group owner。
+
+不得恢复的旧路线：两端提前创建 Wi‑Fi Direct group，再试图同时发现/加入。Wi‑Fi Direct GO/client 的互斥会重新制造“双主机、双等待、互相不可见”。
+
+## 5. 项目完成度
+
+### 5.1 已完成到“代码存在”的能力
+
+- Foreground `PresenceService` 持续提供可被发现状态。
+- BLE presence 广播与主页持续扫描解耦于 Wi‑Fi group。
+- stable `peerId` 广播和 Radar 主路径去重。
+- 同时互点时按 peerId 字典序仲裁角色。
+- 请求携带 nonce；按需 host 用一次性、限时 nonce 发放加密 Wi‑Fi 凭据。
+- BLE 凭据交换使用 ECDH + AES-GCM，并可派生六位 pairing code。
+- Radar 最多显示 8 个头像，稳定分布，无头像有字符 fallback。
+- 我的 Profile 支持 Vitals、最多 6 个媒体、最多 10 个 prompt、prompt 音频、媒体排序和视频画质选择。
+- Profile 大照片/视频使用文件存储 + `FILE_CHUNK(purpose=profile)`，不再把照片/视频 base64 塞入 JSON/BLE。注意：avatar（~768px）与 prompt 音频仍以 base64 内联在 Profile JSON 中，且该 JSON（数十到数百 KB）恰好经过无界 `readLine()` 的 SignalChannel——见 P0.4。
+- Chat 支持文字、语音、图片、视频、Profile 同步和进程存活期间的文件续传。
+- 图片全屏查看已有采样解码、EXIF 旋转、fit-center、双击/捏合和平移。
+- 语音消息已有播放/暂停/继续/进度/重播。
+- TCP 实时 PCM 音频和 MJPEG 视频原型存在。
+- 中英文资源、Onboarding、权限引导、Bluetooth off 状态和设置入口存在。
+- Debug APK 能构建，Lint 已无 error。
+
+这些条目仍需区分“源码存在”和“两机验收通过”。没有完整矩阵结果前，不应对外写“稳定完成”。
+
+### 5.2 部分完成
+
+| 能力 | 已有部分 | 仍缺部分 |
+| --- | --- | --- |
+| 同时发现与被发现 | BLE advertise + scan 架构正确 | MIUI scan start/stop 节流、20 秒 GATT 重建、能力/失败状态反馈 |
+| 身份 | stable peerId | legacy nickname substring fallback、session/auth identity |
+| Consent | 前台确认页、后台通知、nonce | 通知丢 BLE address、固定 notification id、多请求队列、进程死亡恢复 |
+| 配对安全 | BLE ECDH/AES-GCM、client pairing code | host clean UI 不显示 code；无实际双端核对；TCP 未加密/认证 |
+| Profile | 编辑能力丰富、文件化媒体 | 他人资料样例级视觉、Preview as others see me、容器宽度、加载/失败状态 |
+| Radar | 多头像、去重、stale eviction | 底部选中卡、`+N`、按人显示加载/重试、超过 8 人策略 |
+| Chat | 基本消息和媒体 | delivered/failed/retry、日期/unread、后台通知、持久会话、控制帧优先级 |
+| Voice | 暂停/继续/进度 | 真实 amplitude、scrub、倍速、audio focus/route、录音取消锁定 |
+| Moderation | 关键词/NFKC、肤色启发式、视频三帧、音频格式检查 | 真实 NLP/NSFW/ASR；当前 UI 不能宣称 AI 或完整安全保护 |
+| Calls | 双向原型与基础 stats | codec/jitter/FEC/heartbeat/congestion、mute/flip camera、超时、安全媒体会话 |
+| Wi‑Fi restore | release binding/reconnect 尝试 | Android/OEM 无法保证无感恢复，需要准确 UI 和两机记录 |
+
+### 5.3 尚未完成
+
+- 统一 connection state machine：`Idle → Discovering → Requesting → AwaitingConsent → Hosting/Joining → Authenticating → Connected → Recovering/Failed`。
+- 持久 `PendingConnectionRequest`、多请求 notification、requestId 和明确过期模型。
+- BLE operation isolation：scan/profile/request/credential 各自 operation/generation/cancellation。
+- 等 `onServiceAdded` 成功后再 advertise，并向 UI 暴露真实 advertiser health。
+- 会话身份认证、TCP 全链路加密、replay protection 和所有 channel 的 session token。
+- HELLO/Profile/Text/Signal/Control 等按帧类型独立上限；当前通用上限 256 MB 过大。
+- SignalChannel 从无界 `readLine()` 迁移为有界版本化帧。
+- control/chat/file 优先级或分通道；当前单 sendExecutor 可让大 Profile 视频阻塞文字和挂断。
+- 进程死亡后的文件续传、pending request 和 chat/session 恢复。
+- 单元测试、协议 parser/fuzz tests、instrumentation tests、CI。
+- 样例级 Peer Profile、Chat、真实语音波形和统一 Diagnostics。
+- 生产级实时音视频。
+- 完整 accessibility、200% 字体、横屏/分屏、TalkBack、RTL 和资源清理。
+- Release signing/R8、debug applicationId 区分、dependency locking、可复现发布与版本升级规则（`versionCode = 1` / `versionName = "0.1"` 已存在，缺的是发布流程而非版本字段）。
+
+## 6. P0：扩大测试前必须处理
+
+### P0.1 先固定可恢复基线
+
+1. 创建当前工作树完整备份；若恢复 `Local Connect back`，它只作只读 snapshot，不作第二条开发主线。
+2. 按 Presence、Pairing/Security、Profile/Media、UI、Docs/Tests 拆分 commit。
+3. 每个 commit 跑 assemble/lint/tests；当前没有 tests 时至少记录 NO-SOURCE，不能写“测试通过”。
+
+### P0.2 BLE 扫描与广告生命周期
+
+真实 MIUI 日志曾出现：
+
+- `App 'com.localconnect.speedtest' is scanning too frequently`
+- 后续 `MIUI PERMISSION DENIED`
+
+当前 direct connect 仍使用 4 秒 scan、stop、1 秒后重新 scan，最长 90 秒。Presence 又每 20 秒调用 advertiser.start，而 start 会先 stop advertising 并关闭 GATT server。
+
+**20 秒 re-arm 的原因（2026-07-16 补记）：** `PresenceService` 代码注释说明它是刻意的 workaround——某些芯片在服务完一次 GATT read 后会静默停止广播，且不回调任何错误。因此修复不能只删除定时器：理想方向是"检测到停播才重建"，但 advertiser callback 未必报告静默停播，最终方案可能需要 health probe、分层退避与 Bluetooth 状态监听，并在两台现有小米/红米真机上验证。
+
+实施方向：
+
+- 一个 app 级 `BleScanCoordinator` 保持单次连续扫描并发布缓存事件。
+- Direct flow 订阅 stable peerId 的最新地址，不自行循环 start/stop。
+- Presence 只在 Profile 改变、Bluetooth 恢复或明确 advertise failure 后重建。
+- scan/profile/request/credential operation 各自持有 generation、timeout 和 callback，不共用一组 mutable mode flags。
+
+### P0.3 Consent、Pairing 与 Channel 安全
+
+当前 nonce 是请求中携带的 bearer secret，尚未与 peerId、双方 public keys、requestId 做完整 cryptographic binding。Pairing code 只在 client 仪式页展示，host clean mode 仅写隐藏 log，因此用户无法真正核对。
+
+必须：
+
+1. request 生成唯一 requestId，持久保存 address/peerId/nonce/time/status。
+2. KDF transcript 至少绑定 protocol、双方 peerId、双方 public key、requestId 和 nonce。
+3. 两端显示并明确核对同一 code；不做核对就删除“安全信道/确认码已验证”的文案。
+4. 从 BLE shared secret 派生 session key，认证/加密 Chat、Signal、File、Audio、Video channel。
+5. 所有 socket 首帧验证 session token/MAC；随机端口和 Wi‑Fi passphrase 不是身份认证。
+
+**工作量口径（2026-07-16 补记）：** 复用现有 BLE ECDH/AES-GCM 比引入新密码学栈便宜，但不是现成小改动——派生的 AES key 目前只存在于 `BleScanner` 与 `BleHostAdvertiser` 内部，KDF 仅为 ECDH shared secret 的 SHA-256，尚未绑定双方身份/角色/requestId/nonce/协议版本/channel label。延伸到 TCP 仍需设计 HKDF/transcript、密钥生命周期与跨组件交接、首帧认证、replay protection 和双机兼容测试。
+
+**新增 backlog：peerId 轮换（2026-07-16）。** 当前 4 字节 peerId 在安装/应用数据生命周期内保持稳定，与 display name 一起明文进入 BLE service data；Profile preview 还可经无应用层认证的 GATT 读取。这使附近观察者可以跨时间、跨地点关联同一设备的出现记录，抵消了系统级 BLE MAC 随机化的隐私设计。方案需把轮换标识（按时间纪元）、已配对方可解析和 Profile preview 访问控制作为一个整体设计，不能只替换广播 ID。
+
+### P0.4 协议边界和内存
+
+当前 `MAX_PAYLOAD = 256 MB` 被 HELLO、PROFILE、TEXT、CONTROL 等通用使用；恶意或损坏 peer 能诱导大数组分配。图片/音频 moderation 还会 `file.readBytes()`。
+
+必须：
+
+- 为 frame type 设置独立上限。
+- SignalChannel 迁移为有界读取：`BufferedReader.readLine()` 没有最大长度参数，需实现 bounded reader 或版本化长度前缀帧并在超限时断开，同步调整发送端与异常处理——是小型防御任务，但不是单行修复。
+- 文件只允许 bounded chunk streaming。
+- Profile/Signal JSON 有 schema、深度、字段和字符串长度限制。
+- moderation 使用 sampled/streaming 输入，不整文件复制到 heap。
+- parser 对负数、溢出、乱序 offset、oversize header、未知 command 有测试。
+
+### P0.5 两机矩阵
+
+修复不能只以 build pass 结束。至少完成 N1–N8、P1–P7、C1–C5，并交换 A/B 角色；失败保留 logcat 和 commit/worktree 标识。
+
+## 7. 用户体验 backlog
+
+### P1.1 Peer Profile
+
+当前 `PeerDetailActivity` 只是把 `ProfileCard` 插入全屏 ScrollView；仍是 220dp avatar + 居中姓名 + 180dp 媒体块的通用详情页。
+
+目标按用户样例实现：
+
+- 全宽 hero cover、底部渐变和 name/age overlay。
+- ABOUT ME。
+- occupation/education/location chips。
+- green flags/prompt 强调卡。
+- 图片、视频、prompt 交替的长内容流。
+- edge-to-edge bottom action。
+- 加载、缩略图升级、视频未到达、失败重试都有占位状态。
+
+Owner Profile 编辑页保留 Vitals/双列媒体/Prompt，但 grid 宽度应按实际容器测量，并增加 “Preview as others see me”。
+
+### P1.2 Nearby Radar
+
+保留多头像雷达，不恢复旧列表或单人卡片栈。补齐：
+
+- 样例底部 selected-person summary + Say hi。
+- 每个 peer 的 loading/error/retry。
+- 超过 8 人时 `+N` 或分页，而不是状态显示人数与可见头像不一致。
+- 不展示伪精确距离；说明位置是隐私友好的视觉排布。
+- 同一 stable peerId 的地址变化不得形成 clone。
+
+### P1.3 Chat、照片与 Voice
+
+- Header 将实时语音/视频收进右侧图标或菜单，不再额外占一整行。
+- Composer 合并为单行输入 + `+` attachment panel；发送键按输入状态出现。
+- 补 sending/delivered/failed/retry、连接中断 banner、日期分隔和 transfer progress。
+- 照片 viewer 增加明确 close 控件、TalkBack/performClick，并在两机上验证竖/横/EXIF/长图。
+- 录音时生成归一化 amplitude peaks，随 voice metadata 发送；停止使用 path hash 伪波形。
+- 增加 scrub、倍速、audio focus、耳机/蓝牙 route 和录音取消/锁定反馈。
+
+### P1.4 Diagnostics
+
+把 Host/Client picker 合并成样例中的单一控制台：
+
+- Wi‑Fi Direct / Google Nearby segmented control。
+- Live signal、throughput、capability、records、export。
+- app version、Git SHA、设备/ROM 信息。
+- 导出前移除 SSID、passphrase、key、完整 peerId 和 Profile 内容。
+- 原始 IP/日志/调试选项只在 debug build 或隐藏 DEV 模式可见。
+
+### P1.5 Privacy、Safety 与状态诚实
+
+- 添加本地 block list、forget connection、清理收到媒体和撤销信任。
+- 清楚区分：Profile 持久保存；chat 正文仅内存；session cache 在优雅退出清理；进程崩溃可能留 orphan。
+- “messages checked on device”改成“experimental basic safety filters”；当前不是 AI、ASR 或可靠 NSFW 模型。
+- Audio/Video call 在稳定前标记 Experimental，不声称 720p/1080p 能力只因测速达标。
+- 权限被拒、Bluetooth off、advertiser unsupported、scan throttled、notification denied、foreground service killed 都给可操作状态。
+
+## 8. 开发端 backlog
+
+### P1
+
+- 建立 connection/domain state machine，Activity 只渲染 state。
+- 拆分大类：Discovery、Pairing、Session、ProfileRepository、MediaRepository、Diagnostics。
+- 用 coroutine/Flow 或等价的结构化并发替代散落 Handler/thread 和 process-global router。
+- 单元测试覆盖 peerId/same-name/crossed-tap/nonce/parser/file resume/Profile migration。
+- instrumentation 覆盖权限、Activity recreation、Bluetooth toggle、EXIF viewer。
+- 建立 CI：lint、unit、assemble、format/static analysis、secret scan。
+- 处理 160 warnings，优先 accessibility、hardcoded string、ExifInterface、overdraw、unused resources。
+- 启动时清扫 orphan session/profile-preview/media import 文件，设置容量/TTL。
+- 当前协议文档补 UserProfile schema、BLE UUID/permission/KDF、test vectors 和 threat model。
+
+### P2
+
+- 包名由 `com.localconnect.speedtest` 迁移到正式 namespace，debug/release 使用不同 applicationId/name。注意口径：当前包名不产品化，但技术上不阻止上架；真正阻止发布的是缺 release signing、可复现发布流程与商店要求核验。
+- release signing、R8、dependency locking、版本升级规则、Git SHA diagnostics（versionCode/versionName 字段已存在）。
+- 亮色主题、RTL、横屏/分屏/折叠屏属于软件适配；在没有额外真机时可做 emulator/static 检查，但不声称真机验收。
+- 真正的 ASR/NSFW/NLP 模型只在明确产品需求、模型体积与性能预算后实施。
+- WebRTC/Opus/H.264 在基本两机连接和 session security 稳定后再进入主线。
+
+## 9. 已舍弃与暂停
+
+| 起始时间 | 方案 | 状态/原因 |
+| --- | --- | --- |
+| 2026-07-07 起 | V3 手工 host/client 作为普通用户入口 | 舍弃；仅保留诊断工具 |
+| 2026-07-07 起 | 固定 Wi‑Fi group 凭据 | 舍弃；已改随机凭据 |
+| 2026-07-07 至 07-11 逐步 | display name/MAC 作为主要身份 | 舍弃；主路径改 stable peerId，legacy fallback 仍待删除 |
+| 2026-07-07 起 | UDP PCM/JPEG 实时音视频 | 舍弃；已被 TCP 原型替代，长期目标为标准媒体栈 |
+| 2026-07-08 起 | Profile 照片/视频 base64-in-JSON | 舍弃；已改文件 + FILE_CHUNK |
+| 2026-07-08 起 | PROFILE_CHUNK type 8 | 退役且字节值不得复用；统一 FILE_CHUNK(purpose=profile) |
+| 2026-07-10 起 | Tinder 式一次一人的首页卡片栈 | 舍弃为主方向；采用用户样例的多头像 Radar |
+| 2026-07-11 起 | 预建 Wi‑Fi group / `startDualPresence` 解决同时发现 | 明确拒绝；会重新引入 GO/client 互斥 |
+| 2026-07-15 起 | `Local Connect back` 作为第二条可编辑主线 | 舍弃；只允许只读 snapshot/archive，且当前磁盘上目录已不存在 |
+| 2026-07-15 起 | iOS/HarmonyOS/跨平台实施 | 暂停；没有对应真机，旧计划移入 `doc/old/` |
+| 持续 | Compose 全量重写 | 不采用；当前 View/Material3 足以继续收敛 |
+| 持续 | RSSI 映射精确物理距离 | 不采用；隐私和测量误差均不适合 |
+
+## 10. 推荐实施顺序与完成定义
+
+### Phase 0：保存现状
+
+- 完整 snapshot。
+- 整理 git 状态并拆 commit。
+- 构建/lint 记录关联到 commit。
+
+完成定义：任意当前 APK 都能由明确 commit/worktree 重建。
+
+### Phase 1：连接与安全 P0
+
+- ScanCoordinator、advertiser health、operation isolation。
+- 持久 request/notification queue。
+- transcript-bound pairing、session authentication/encryption。
+- per-frame bounds、bounded SignalChannel、control priority。
+
+完成定义：两机交换角色跑完 N1–N8；重复 5 次无 clone、双等待、错误 peer 或不可取消 loading。
+
+### Phase 2：核心样例 UI
+
+- Peer Profile。
+- Radar selected card。
+- Chat header/composer。
+- 真实 Voice waveform。
+- Unified Diagnostics。
+
+完成定义：在两台手机上按用户样例逐屏截图对照，主要层级、尺寸、状态和交互一致。
+
+### Phase 3：媒体与恢复
+
+- 控制/文件优先级。
+- 持久 resume 与 cache policy。
+- Voice audio focus/route。
+- 图片/视频失败与重试。
+
+完成定义：P1–P7、C1–C3 双向通过，进程被杀行为和数据留存文案一致。
+
+### Phase 4：Calls、无障碍与 Release
+
+- 先决定保留 Experimental TCP calls 还是迁移标准媒体栈。
+- TalkBack、字体、横屏/分屏软件检查。
+- CI、release config、versioning、docs。
+
+完成定义：C4–C5 达到明确指标；0 lint error、关键 warning 清零、非 NO-SOURCE tests、可重复签名构建。
+
+## 11. 当前一句话结论
+
+当前版应继续作为唯一主线：它已经拥有正确的 BLE presence + 按需 Wi‑Fi Direct 方向和较丰富的产品原型，但在完成两机连接稳定性、请求/会话安全、协议边界、自动测试以及样例级 UI 之前，仍不应对外称为稳定、安全或可发布的消费者应用。
