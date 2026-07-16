@@ -9,14 +9,13 @@ import android.widget.TextView
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.localconnect.speedtest.client.ClientActivity
-import com.localconnect.speedtest.host.HostActivity
+import com.localconnect.speedtest.diagnostics.DiagnosticsActivity
 import com.localconnect.speedtest.i18n.LocaleManager
 import com.localconnect.speedtest.moderation.KeywordModerator
 
 /**
- * Settings bottom sheet — discoverable / strict mode / language, plus the Diagnostics entrance
- * that keeps the old Host/Client speed-test tooling one tap away (kept in every build).
+ * Settings bottom sheet — discoverable / strict mode / language, plus one privacy-safe
+ * diagnostics surface. Raw Host/Client tooling is exposed from that surface only in debug builds.
  */
 class SettingsSheet : BottomSheetDialogFragment() {
 
@@ -45,7 +44,10 @@ class SettingsSheet : BottomSheetDialogFragment() {
         view.findViewById<TextView>(R.id.textLanguageValue).text = currentLanguageLabel()
         view.findViewById<View>(R.id.rowLanguage).setOnClickListener { showLanguageDialog() }
 
-        view.findViewById<View>(R.id.rowDiagnostics).setOnClickListener { showDiagnosticsPicker() }
+        view.findViewById<View>(R.id.rowDiagnostics).setOnClickListener {
+            startActivity(Intent(ctx, DiagnosticsActivity::class.java))
+            dismiss()
+        }
     }
 
     private fun currentLanguageLabel(): String {
@@ -73,22 +75,6 @@ class SettingsSheet : BottomSheetDialogFragment() {
                 dialog.dismiss()
                 dismiss()
                 activity?.recreate()
-            }
-            .show()
-    }
-
-    private fun showDiagnosticsPicker() {
-        val ctx = requireContext()
-        val labels = arrayOf(
-            getString(R.string.settings_diag_host),
-            getString(R.string.settings_diag_client),
-        )
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.settings_diag_pick)
-            .setItems(labels) { _, which ->
-                val target = if (which == 0) HostActivity::class.java else ClientActivity::class.java
-                startActivity(Intent(ctx, target))
-                dismiss()
             }
             .show()
     }

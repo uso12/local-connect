@@ -14,6 +14,7 @@ import com.localconnect.speedtest.ble.BleHostAdvertiser
 import com.localconnect.speedtest.chat.ChatActivity
 import com.localconnect.speedtest.chat.SignalChannel
 import com.localconnect.speedtest.databinding.ActivityHostBinding
+import com.localconnect.speedtest.diagnostics.DiagnosticsActivity
 import com.localconnect.speedtest.i18n.LocalizedActivity
 import com.localconnect.speedtest.model.ProfileStore
 import com.localconnect.speedtest.nearby.NearbyTransport
@@ -67,6 +68,9 @@ class HostActivity : LocalizedActivity() {
         if (intent.getBooleanExtra(EXTRA_CLEAN, false)) applyCleanMode()
         autoHost = intent.getBooleanExtra(EXTRA_AUTO_HOST, false)
         grantNonce = intent.getStringExtra(EXTRA_GRANT_NONCE)
+        if (intent.getStringExtra(EXTRA_DIAGNOSTICS_TRANSPORT) == DiagnosticsActivity.TRANSPORT_NEARBY) {
+            binding.radioGoogleNearby.isChecked = true
+        }
 
         refreshIps()
         binding.buttonRefresh.text = getString(R.string.host_refresh_transport)
@@ -390,5 +394,8 @@ class HostActivity : LocalizedActivity() {
 
         /** Hex nonce from the consented request — credentials are granted to it exactly once. */
         const val EXTRA_GRANT_NONCE = "grantNonce"
+
+        /** Transport preselected by the unified debug-only diagnostics console. */
+        const val EXTRA_DIAGNOSTICS_TRANSPORT = "diagnosticsTransport"
     }
 }

@@ -29,11 +29,29 @@
     <string name="settings_strict_sub">端侧关键词内容审查</string>
     <string name="settings_language">语言</string>
     <string name="settings_diagnostics">诊断 &amp; 测速</string>
-    <string name="settings_diagnostics_sub">吞吐、延迟、信号强度、日志</string>
+    <string name="settings_diagnostics_sub">链路、能力、测速记录与安全导出</string>
     <string name="settings_dev">DEV</string>
-    <string name="settings_diag_pick">诊断入口</string>
-    <string name="settings_diag_host">主机诊断台（建群 + 测速）</string>
-    <string name="settings_diag_client">客户端诊断台（扫描 + 测速 + 靠近雷达）</string>
+    <string name="diagnostics_title">统一诊断</string>
+    <string name="diagnostics_subtitle">实时链路、能力、记录与安全导出</string>
+    <string name="diagnostics_live_link">当前链路</string>
+    <string name="diagnostics_wifi_signal">Wi‑Fi 已连接 · %1$d dBm · %2$d Mbps · %3$d MHz</string>
+    <string name="diagnostics_wifi_idle">Wi‑Fi Direct 尚未建立链路</string>
+    <string name="diagnostics_nearby_connected">Google Nearby 链路已连接</string>
+    <string name="diagnostics_nearby_idle">Google Nearby 尚未建立链路</string>
+    <string name="diagnostics_capabilities">设备能力</string>
+    <string name="diagnostics_capabilities_value">Wi‑Fi Direct  %1$s\nBLE 扫描  %2$s\nBLE 广播  %3$s\nGoogle Nearby  %4$s</string>
+    <string name="diagnostics_supported">支持</string>
+    <string name="diagnostics_unavailable">不可用</string>
+    <string name="diagnostics_build">构建与设备</string>
+    <string name="diagnostics_build_value">LocalConnect %1$s (%2$d)\nGit %3$s\n%4$s %5$s\nAndroid %6$s · SDK %7$d\nROM %8$s</string>
+    <string name="diagnostics_records">测速记录</string>
+    <string name="diagnostics_export">导出安全诊断</string>
+    <string name="diagnostics_export_subject">LocalConnect 安全诊断</string>
+    <string name="diagnostics_advanced">深入测试 · DEBUG</string>
+    <string name="diagnostics_advanced_hint">选择上方传输后，在两台设备分别启动接收端与测试端。原始 IP 和日志只在 debug 构建中显示。</string>
+    <string name="diagnostics_host_tool">启动接收端</string>
+    <string name="diagnostics_client_tool">启动测试端</string>
+    <string name="diagnostics_privacy_note">导出内容不会包含 SSID、密码、密钥、完整 peerId、Profile 内容或自由备注。</string>
 
     <!-- clean host / client modes -->
     <string name="host_clean_title">让别人发现我</string>
@@ -208,6 +226,7 @@
     <string name="profile_media_photo">照片</string>
     <string name="profile_media_video">视频 %1$s</string>
     <string name="profile_video_preview_only">视频太大，已保存封面预览</string>
+    <string name="profile_preview_as_others">以他人视角预览</string>
     <string name="profile_play_voice">播放录音</string>
     <string name="profile_play_video">播放视频</string>
     <string name="profile_video_not_stored">该视频只保存了封面，未存完整视频（导入时超过大小上限）</string>

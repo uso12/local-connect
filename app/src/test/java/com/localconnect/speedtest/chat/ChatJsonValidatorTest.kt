@@ -76,4 +76,24 @@ class ChatJsonValidatorTest {
             )
         }
     }
+
+    @Test
+    fun voiceWaveformIsBoundedAndOnlyAllowedOnVoiceChunks() {
+        val waveform = VoiceWaveform.encode(floatArrayOf(0.1f, 0.5f, 1f))
+        val header = ChatJsonValidator.parseFileChunkHeader(
+            """{"fileId":"voice-1","kind":"voice","offset":0,"total":10,"sha256":"","durationMs":900,"waveform":"$waveform"}""",
+        )
+        assertEquals(waveform, header.waveform)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            ChatJsonValidator.parseFileChunkHeader(
+                """{"fileId":"image-1","kind":"image","offset":0,"total":10,"sha256":"","waveform":"$waveform"}""",
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ChatJsonValidator.parseFileChunkHeader(
+                """{"fileId":"voice-1","kind":"voice","offset":0,"total":10,"sha256":"","waveform":"zz"}""",
+            )
+        }
+    }
 }

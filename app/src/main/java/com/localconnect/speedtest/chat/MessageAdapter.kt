@@ -162,7 +162,7 @@ class MessageAdapter(
         )
         val fg = color(ctx, if (outgoing) R.color.bubble_outgoing_text else R.color.bubble_incoming_text)
         val dim = color(ctx, if (outgoing) R.color.violet_1 else R.color.grey_3)
-        holder.voiceWave.setBars(WaveformView.barsFor(msg.file.absolutePath.hashCode()))
+        holder.voiceWave.setBars(msg.waveform ?: VoiceWaveform.unavailableBars())
         holder.voiceWave.barColor = dim
         holder.voiceWave.playedColor = fg
         val isActive = position == playingPosition

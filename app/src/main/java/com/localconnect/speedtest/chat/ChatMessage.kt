@@ -10,6 +10,8 @@ data class ChatMessage(
     val file: File? = null,   // 语音/视频/图片的本地文件
     val durationMs: Int = 0,
     val time: String,
+    /** Normalized real recorder amplitudes; null only for legacy peers without the metadata. */
+    val waveform: FloatArray? = null,
     /** 图片被审查判定为敏感 → 打码显示，点击可查看 */
     var blurred: Boolean = false,
 ) {

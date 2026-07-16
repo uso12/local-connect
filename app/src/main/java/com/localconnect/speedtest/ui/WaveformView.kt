@@ -5,14 +5,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
-import kotlin.math.abs
 import kotlin.math.max
 
 /**
  * Static voice-message waveform: a row of rounded vertical bars, with the "already played" portion
- * tinted differently to double as a progress indicator. Bar heights come from a deterministic
- * pseudo-pattern seeded per message (real m4a amplitude extraction is expensive; a stable fake
- * waveform reads the same on every bind and is enough for the visual — see [barsFor]).
+ * tinted differently to double as a progress indicator. Bar heights are normalized amplitudes
+ * captured while recording and transported with the voice file metadata.
  */
 class WaveformView @JvmOverloads constructor(
     context: Context,
@@ -58,18 +56,6 @@ class WaveformView @JvmOverloads constructor(
             val left = i * step
             paint.color = if (i < playedBars) playedColor else barColor
             canvas.drawRoundRect(left, mid - barH / 2f, left + barWidth, mid + barH / 2f, radius, radius, paint)
-        }
-    }
-
-    companion object {
-        /** Deterministic pseudo-waveform from a seed (e.g. file path hash), stable across binds. */
-        fun barsFor(seed: Int, n: Int = 48): FloatArray {
-            var s = seed xor 0x9E3779B9.toInt()
-            return FloatArray(n) {
-                // xorshift for a stable, spiky-but-bounded pattern
-                s = s xor (s shl 13); s = s xor (s ushr 17); s = s xor (s shl 5)
-                0.25f + abs(s % 1000) / 1000f * 0.75f
-            }
         }
     }
 }

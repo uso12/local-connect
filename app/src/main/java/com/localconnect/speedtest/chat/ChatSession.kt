@@ -43,7 +43,7 @@ class ChatSession(
         /** A profile media file (photo/video) finished streaming; patch the peer profile's slot. */
         fun onProfileMedia(mediaId: String, file: File)
         fun onText(text: String)
-        fun onVoice(file: File, durationMs: Int)
+        fun onVoice(file: File, durationMs: Int, waveform: FloatArray?)
         fun onVideo(file: File)
         fun onImage(file: File)
         fun onCallSignal(signal: String)
@@ -70,6 +70,7 @@ class ChatSession(
         val durationMs: Int,
         val purpose: String,
         val mediaId: String,
+        val waveform: String,
     )
 
     private data class OutgoingFile(
@@ -81,6 +82,7 @@ class ChatSession(
         val durationMs: Int,
         val purpose: String,
         val mediaId: String,
+        val waveform: String,
     )
 
     private val pendingFiles = mutableMapOf<String, PendingFile>()
@@ -238,7 +240,7 @@ class ChatSession(
                 ChatProtocol.TYPE_VOICE -> {
                     val duration = input.readInt()
                     val file = readToFile(input, len - 4, "voice", ".m4a")
-                    listener.onVoice(file, duration)
+                    listener.onVoice(file, duration, null)
                 }
 
                 ChatProtocol.TYPE_VIDEO -> {
@@ -409,11 +411,13 @@ class ChatSession(
                 durationMs = header.durationMs,
                 purpose = header.purpose,
                 mediaId = header.mediaId,
+                waveform = header.waveform,
             )
         }
         if (pending.kind != header.kind || pending.total != header.total ||
             pending.sha256 != header.sha256 || pending.purpose != header.purpose ||
-            pending.mediaId != header.mediaId
+            pending.mediaId != header.mediaId || pending.durationMs != header.durationMs ||
+            pending.waveform != header.waveform
         ) {
             throw IOException("file chunk metadata changed mid-transfer")
         }
@@ -456,7 +460,11 @@ class ChatSession(
                 listener.onProfileMedia(pending.mediaId, pending.file)
             } else {
                 when (pending.kind) {
-                    FILE_KIND_VOICE -> listener.onVoice(pending.file, pending.durationMs)
+                    FILE_KIND_VOICE -> listener.onVoice(
+                        pending.file,
+                        pending.durationMs,
+                        VoiceWaveform.decode(pending.waveform),
+                    )
                     FILE_KIND_IMAGE -> listener.onImage(pending.file)
                     FILE_KIND_VIDEO -> listener.onVideo(pending.file)
                     else -> throw IOException("unknown completed file kind")
@@ -513,9 +521,14 @@ class ChatSession(
         writeFrame(ChatProtocol.TYPE_CALL_SIGNAL, signal.toByteArray(Charsets.UTF_8))
     }
 
-    fun sendVoice(file: File, durationMs: Int) = enqueue {
+    fun sendVoice(file: File, durationMs: Int, waveform: FloatArray) = enqueue {
         if (peerSupports(FEATURE_FILE_CHUNK)) {
-            val outgoing = newOutgoingFile(FILE_KIND_VOICE, file, durationMs)
+            val encodedWaveform = if (peerSupports(FEATURE_VOICE_WAVEFORM)) {
+                VoiceWaveform.encode(waveform)
+            } else {
+                ""
+            }
+            val outgoing = newOutgoingFile(FILE_KIND_VOICE, file, durationMs, encodedWaveform)
             writeFileChunks(outgoing, 0L, null)
         } else {
             val header = ByteBuffer.allocate(4).putInt(durationMs).array()
@@ -593,6 +606,7 @@ class ChatSession(
                 put(FEATURE_FILE_RESUME)
                 put(FEATURE_CALL_SIGNAL)
                 put(FEATURE_MEDIA_STATS)
+                put(FEATURE_VOICE_WAVEFORM)
             })
         }.toString().toByteArray(Charsets.UTF_8)
         runCatching { writeFrame(ChatProtocol.TYPE_HELLO, hello) }
@@ -608,6 +622,7 @@ class ChatSession(
         kind: String,
         file: File,
         durationMs: Int = 0,
+        waveform: String = "",
         purpose: String = PURPOSE_CHAT,
         mediaId: String = "",
     ): OutgoingFile {
@@ -622,6 +637,7 @@ class ChatSession(
             durationMs = durationMs,
             purpose = purpose,
             mediaId = mediaId,
+            waveform = waveform,
         ).also { outgoingFiles[it.fileId] = it }
     }
 
@@ -653,6 +669,7 @@ class ChatSession(
                     if (outgoing.durationMs > 0) put("durationMs", outgoing.durationMs)
                     if (outgoing.purpose != PURPOSE_CHAT) put("purpose", outgoing.purpose)
                     if (outgoing.mediaId.isNotBlank()) put("mediaId", outgoing.mediaId)
+                    if (outgoing.waveform.isNotBlank()) put("waveform", outgoing.waveform)
                 }.toString().toByteArray(Charsets.UTF_8)
                 val payload = ByteArrayOutputStream(4 + header.size + chunk.size).apply {
                     write(ByteBuffer.allocate(4).putInt(header.size).array())
@@ -756,6 +773,7 @@ class ChatSession(
         private const val FEATURE_FILE_RESUME = "file_resume"
         private const val FEATURE_CALL_SIGNAL = "call_signal"
         private const val FEATURE_MEDIA_STATS = "media_stats"
+        private const val FEATURE_VOICE_WAVEFORM = "voice_waveform_v1"
         private const val HELLO_WAIT_MS = 900L
     }
 }

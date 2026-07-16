@@ -29,11 +29,29 @@
     <string name="settings_strict_sub">On-device keyword screening</string>
     <string name="settings_language">Language</string>
     <string name="settings_diagnostics">Diagnostics &amp; speed test</string>
-    <string name="settings_diagnostics_sub">Throughput, latency, RSSI, logs</string>
+    <string name="settings_diagnostics_sub">Link, capabilities, test records, and safe export</string>
     <string name="settings_dev">DEV</string>
-    <string name="settings_diag_pick">Diagnostics</string>
-    <string name="settings_diag_host">Host console (create group + speed test)</string>
-    <string name="settings_diag_client">Client console (scan + speed test + proximity radar)</string>
+    <string name="diagnostics_title">Unified diagnostics</string>
+    <string name="diagnostics_subtitle">Live link, capabilities, records, and safe export</string>
+    <string name="diagnostics_live_link">Live link</string>
+    <string name="diagnostics_wifi_signal">Wi‑Fi connected · %1$d dBm · %2$d Mbps · %3$d MHz</string>
+    <string name="diagnostics_wifi_idle">No Wi‑Fi Direct link yet</string>
+    <string name="diagnostics_nearby_connected">Google Nearby link connected</string>
+    <string name="diagnostics_nearby_idle">No Google Nearby link yet</string>
+    <string name="diagnostics_capabilities">Device capabilities</string>
+    <string name="diagnostics_capabilities_value">Wi‑Fi Direct  %1$s\nBLE scan  %2$s\nBLE advertise  %3$s\nGoogle Nearby  %4$s</string>
+    <string name="diagnostics_supported">supported</string>
+    <string name="diagnostics_unavailable">unavailable</string>
+    <string name="diagnostics_build">Build and device</string>
+    <string name="diagnostics_build_value">LocalConnect %1$s (%2$d)\nGit %3$s\n%4$s %5$s\nAndroid %6$s · SDK %7$d\nROM %8$s</string>
+    <string name="diagnostics_records">Test records</string>
+    <string name="diagnostics_export">Export safe diagnostics</string>
+    <string name="diagnostics_export_subject">LocalConnect safe diagnostics</string>
+    <string name="diagnostics_advanced">Deep test · DEBUG</string>
+    <string name="diagnostics_advanced_hint">Choose a transport above, then start the receiver and test runner on separate devices. Raw IPs and logs only appear in debug builds.</string>
+    <string name="diagnostics_host_tool">Start receiver</string>
+    <string name="diagnostics_client_tool">Start test runner</string>
+    <string name="diagnostics_privacy_note">Exports omit SSIDs, passwords, keys, full peer IDs, profile content, and free-form notes.</string>
 
     <!-- clean host / client modes -->
     <string name="host_clean_title">Be discoverable</string>
@@ -200,6 +218,7 @@
     <string name="profile_media_photo">Photo</string>
     <string name="profile_media_video">Video %1$s</string>
     <string name="profile_video_preview_only">Video is large, saved its cover preview</string>
+    <string name="profile_preview_as_others">Preview as others see me</string>
     <string name="profile_play_voice">Play voice</string>
     <string name="profile_play_video">Play video</string>
     <string name="profile_video_not_stored">Only the cover frame was saved, not the full video (it exceeded the size limit on import)</string>

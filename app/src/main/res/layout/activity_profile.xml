@@ -62,6 +62,16 @@
                     android:text="@string/profile_save" />
             </LinearLayout>
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/buttonPreviewProfile"
+                style="@style/Widget.LC.Button.Outline"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="16dp"
+                android:text="@string/profile_preview_as_others"
+                app:icon="@drawable/ic_user"
+                app:iconGravity="textStart" />
+
             <!-- ===== Vitals ===== -->
             <TextView
                 android:layout_width="wrap_content"

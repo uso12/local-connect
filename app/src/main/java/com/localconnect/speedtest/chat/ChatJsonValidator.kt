@@ -15,6 +15,7 @@ data class FileChunkHeader(
     val durationMs: Int,
     val purpose: String,
     val mediaId: String,
+    val waveform: String,
 )
 
 /** Field/type/range checks for the small JSON objects carried by ChatProtocol. */
@@ -23,6 +24,7 @@ object ChatJsonValidator {
     private val controlFields = setOf("cmd", "fileId", "offset")
     private val chunkFields = setOf(
         "fileId", "kind", "mime", "offset", "total", "sha256", "durationMs", "purpose", "mediaId",
+        "waveform",
     )
     private val fileKinds = setOf("voice", "image", "video")
     private val purposes = setOf("chat", "profile")
@@ -89,7 +91,12 @@ object ChatJsonValidator {
         require(purpose in purposes) { "unknown file purpose" }
         val mediaId = if (root.has("mediaId")) requireIdentifier(root, "mediaId") else ""
         if (purpose == "profile") require(mediaId.isNotBlank()) { "profile chunk is missing mediaId" }
-        return FileChunkHeader(fileId, kind, total, offset, sha256, duration, purpose, mediaId)
+        val waveform = if (root.has("waveform")) requireString(root, "waveform", VoiceWaveform.MAX_BARS * 2) else ""
+        if (waveform.isNotBlank()) {
+            require(kind == "voice") { "waveform is only valid for voice files" }
+            require(VoiceWaveform.isValidEncoding(waveform)) { "invalid voice waveform" }
+        }
+        return FileChunkHeader(fileId, kind, total, offset, sha256, duration, purpose, mediaId, waveform)
     }
 
     private fun requireEnvelope(json: String, maxBytes: Int, maxStringChars: Int, maxTokens: Int) {

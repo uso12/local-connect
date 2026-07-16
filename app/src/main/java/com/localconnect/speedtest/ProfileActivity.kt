@@ -84,6 +84,7 @@ class ProfileActivity : LocalizedActivity() {
 
     private val profileBlocks = mutableListOf<EditorBlock>()
     private val promptRows = mutableListOf<PromptRow>()
+    private var measuredGridWidth = 0
     private var promptRecorder: MediaRecorder? = null
     private var recordingRow: PromptRow? = null
     private var recordingFile: File? = null
@@ -286,6 +287,13 @@ class ProfileActivity : LocalizedActivity() {
         renderAvatar()
         renderProfileBlocks()
         refreshVitalsRows()
+        binding.photoGrid.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            val width = right - left
+            if (width > 0 && width != measuredGridWidth) {
+                measuredGridWidth = width
+                renderProfileBlocks()
+            }
+        }
 
         buttonPickPhoto.setOnClickListener { photoPicker.launch("image/*") }
         buttonRemovePhoto.setOnClickListener {
@@ -297,6 +305,7 @@ class ProfileActivity : LocalizedActivity() {
         binding.rowVitalCity.setOnClickListener { showVitalsSheet() }
         binding.rowVitalGoal.setOnClickListener { showVitalsSheet() }
         binding.buttonSave.setOnClickListener { save() }
+        binding.buttonPreviewProfile.setOnClickListener { previewProfile() }
         // Bottom tabs: "Me" is the current screen; "Discover" returns to the home.
         binding.tabDiscover.setOnClickListener { finish() }
         binding.tabMe.setOnClickListener { /* already here */ }
@@ -387,7 +396,11 @@ class ProfileActivity : LocalizedActivity() {
     }
 
     private val tileWidthPx: Int
-        get() = (resources.displayMetrics.widthPixels - dp(40) - dp(10)) / 2
+        get() {
+            val containerWidth = measuredGridWidth.takeIf { it > 0 }
+                ?: (resources.displayMetrics.widthPixels - dp(40))
+            return (containerWidth - dp(10)) / 2
+        }
 
     private fun packIntoGrid(tiles: List<View>) {
         val tileW = tileWidthPx
@@ -964,10 +977,25 @@ class ProfileActivity : LocalizedActivity() {
 
     private fun save() {
         stopPromptRecording(save = true)
+        val profile = buildCurrentProfile() ?: return
+        ProfileStore.save(this, profile)
+        Toast.makeText(this, R.string.profile_saved, Toast.LENGTH_SHORT).show()
+        finish()
+    }
+
+    private fun previewProfile() {
+        stopPromptRecording(save = true)
+        val profile = buildCurrentProfile() ?: return
+        startActivity(Intent(this, PeerDetailActivity::class.java).apply {
+            putExtra(PeerDetailActivity.EXTRA_PROFILE_JSON, profile.toJson())
+        })
+    }
+
+    private fun buildCurrentProfile(): UserProfile? {
         val name = editName.text.toString().trim()
         if (name.isEmpty()) {
             Toast.makeText(this, R.string.profile_name_required, Toast.LENGTH_SHORT).show()
-            return
+            return null
         }
         val gender = when (radioGroupGender.checkedRadioButtonId) {
             radioMale.id -> "男"
@@ -999,7 +1027,7 @@ class ProfileActivity : LocalizedActivity() {
                 }
             }
         }
-        ProfileStore.save(this, UserProfile(
+        return UserProfile(
             name = name,
             age = editAge.text.toString().trim().toIntOrNull() ?: 0,
             gender = gender,
@@ -1016,9 +1044,7 @@ class ProfileActivity : LocalizedActivity() {
             media = savedMedia,
             blocks = savedBlocks,
             avatarB64 = avatarB64,
-        ))
-        Toast.makeText(this, R.string.profile_saved, Toast.LENGTH_SHORT).show()
-        finish()
+        )
     }
 
     companion object {

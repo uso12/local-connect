@@ -73,6 +73,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     private var recordFile: File? = null
     private var recordStartMs = 0L
     private var recordMaxAmplitude = 0
+    private val recordAmplitudeSamples = mutableListOf<Int>()
     private var player: MediaPlayer? = null
     private lateinit var sessionCacheDir: File
 
@@ -80,7 +81,10 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     private val ampPoll = object : Runnable {
         override fun run() {
             val r = recorder ?: return
-            runCatching { recordMaxAmplitude = maxOf(recordMaxAmplitude, r.maxAmplitude) }
+            runCatching { r.maxAmplitude }.getOrNull()?.let { amplitude ->
+                recordMaxAmplitude = maxOf(recordMaxAmplitude, amplitude)
+                recordAmplitudeSamples.add(amplitude)
+            }
             ampHandler.postDelayed(this, 200)
         }
     }
@@ -652,6 +656,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             recordFile = file
             recordStartMs = System.currentTimeMillis()
             recordMaxAmplitude = 0
+            recordAmplitudeSamples.clear()
             runCatching { r.maxAmplitude } // 首次调用会复位计数
             ampHandler.postDelayed(ampPoll, 200)
             binding.buttonVoice.contentDescription = getString(R.string.chat_release_to_send)
@@ -673,7 +678,10 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         val r = recorder ?: return
         recorder = null
         ampHandler.removeCallbacks(ampPoll)
-        runCatching { recordMaxAmplitude = maxOf(recordMaxAmplitude, r.maxAmplitude) }
+        runCatching { r.maxAmplitude }.getOrNull()?.let { amplitude ->
+            recordMaxAmplitude = maxOf(recordMaxAmplitude, amplitude)
+            recordAmplitudeSamples.add(amplitude)
+        }
         binding.buttonVoice.contentDescription = getString(R.string.chat_hold_to_talk)
         binding.buttonVoice.alpha = 1f
         val duration = (System.currentTimeMillis() - recordStartMs).toInt()
@@ -697,10 +705,12 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             toast(getString(R.string.chat_no_voice_detected))
             return
         }
-        session?.sendVoice(file, duration)
+        val waveform = VoiceWaveform.normalize(recordAmplitudeSamples)
+        session?.sendVoice(file, duration, waveform)
         addMessage(ChatMessage(
             ChatMessage.DIR_OUT, ChatProtocol.TYPE_VOICE,
             getString(R.string.chat_voice_message, duration / 1000), file, duration, now(),
+            waveform = waveform,
         ))
     }
 
@@ -941,7 +951,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         }
     }
 
-    override fun onVoice(file: File, durationMs: Int) {
+    override fun onVoice(file: File, durationMs: Int, waveform: FloatArray?) {
         lifecycleScope.launch {
             val verdict = withContext(Dispatchers.IO) { moderator.analyzeAudio(file) }
             if (verdict == ContentModerator.Verdict.BLOCK) {
@@ -955,6 +965,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
                 file,
                 durationMs,
                 now(),
+                waveform = waveform,
             ))
         }
     }

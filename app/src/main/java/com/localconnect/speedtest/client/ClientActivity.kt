@@ -18,6 +18,8 @@ import androidx.lifecycle.lifecycleScope
 import com.localconnect.speedtest.PeerDetailActivity
 import com.localconnect.speedtest.R
 import com.localconnect.speedtest.databinding.ActivityClientBinding
+import com.localconnect.speedtest.diagnostics.DiagnosticsActivity
+import com.localconnect.speedtest.diagnostics.DiagnosticsRecordStore
 import com.localconnect.speedtest.i18n.LocalizedActivity
 import com.localconnect.speedtest.model.TestRecord
 import com.localconnect.speedtest.ble.BleScanner
@@ -117,6 +119,10 @@ class ClientActivity : LocalizedActivity() {
         targetPeerId = intent.getStringExtra(EXTRA_TARGET_ID) ?: ""
 
         monitor = WifiSignalMonitor(this)
+        if (intent.getStringExtra(EXTRA_DIAGNOSTICS_TRANSPORT) == DiagnosticsActivity.TRANSPORT_NEARBY) {
+            binding.radioGoogleNearby.isChecked = true
+        }
+        records.addAll(DiagnosticsRecordStore.load(this))
         requestPermissionsIfNeeded()
 
         binding.buttonDiscover.setOnClickListener { discover() }
@@ -141,6 +147,7 @@ class ClientActivity : LocalizedActivity() {
             binding.textConnStatus.text = getString(R.string.client_mode_selected, selectedModeLabel())
         }
         binding.textConnStatus.text = getString(R.string.client_mode_selected, selectedModeLabel())
+        renderRecords()
     }
 
     override fun onResume() {
@@ -1166,6 +1173,7 @@ class ClientActivity : LocalizedActivity() {
             note = binding.editNote.text.toString().trim(),
         )
         records.add(0, record)
+        DiagnosticsRecordStore.replace(this, records)
         renderRecords()
 
         binding.textStats.text =
@@ -1234,6 +1242,9 @@ class ClientActivity : LocalizedActivity() {
 
         /** Stable peerId of the target — all matching uses this; the name is display-only. */
         const val EXTRA_TARGET_ID = "targetId"
+
+        /** Transport preselected by the unified debug-only diagnostics console. */
+        const val EXTRA_DIAGNOSTICS_TRANSPORT = "diagnosticsTransport"
     }
 }
 

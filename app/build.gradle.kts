@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val localGitSha = providers.exec {
+    commandLine("git", "rev-parse", "--short=12", "HEAD")
+}.standardOutput.asText.get().trim()
+
 android {
     namespace = "com.localconnect.speedtest"
     compileSdk = 34
@@ -13,6 +17,7 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1"
+        buildConfigField("String", "GIT_SHA", "\"$localGitSha\"")
     }
 
     buildTypes {
@@ -32,6 +37,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     // The app switches locale at runtime and must package both bundled languages together.
