@@ -15,7 +15,64 @@
     <string name="main_client_hint">Connect to the host hotspot first.</string>
     <string name="main_profile">My profile (dating card)</string>
     <string name="main_profile_hint">Fill this before chat; profiles exchange after connection.</string>
-    <string name="main_footer">UDP 45678 discovery · TCP 45679 speed test · TCP 45680 chat\nAll data travels only between the two devices, never through the internet.</string>
+    <string name="main_footer">UDP 45678 discovery · session ports are randomized after pairing\nAll data travels only between the two devices, never through the internet.</string>
+
+    <!-- Modern UI · Discover home -->
+    <string name="brand_name">LocalConnect</string>
+    <string name="home_discoverable">Discoverable</string>
+    <string name="home_discoverable_on">Discoverable · on</string>
+    <string name="home_eyebrow">NEAR YOU · FULLY OFFLINE</string>
+    <string name="radar_you">You</string>
+    <string name="radar_hint_enable">Turn on “Discoverable” to show yourself to nearby people and find them</string>
+    <string name="radar_scanning">Looking for people nearby…</string>
+    <string name="radar_status_count">%1$d nearby · tap an avatar</string>
+    <string name="radar_status_none">No one nearby yet — try getting closer</string>
+    <string name="radar_peer_loading">Loading their profile…</string>
+    <string name="home_title">Discover people nearby</string>
+    <string name="home_body">Everything travels device to device — nothing touches a server. Fill in your profile, turn on discovery, and say hi to someone nearby.</string>
+    <string name="home_cta_discover">Discover nearby people</string>
+    <string name="home_privacy">End-to-end · direct link · never uploaded</string>
+    <string name="tab_discover">Discover</string>
+    <string name="tab_me">Me</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_discoverable">Let others discover me</string>
+    <string name="settings_discoverable_sub">Advertise as host so nearby people can find you</string>
+    <string name="settings_strict">Strict mode</string>
+    <string name="settings_strict_sub">On-device keyword screening</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_diagnostics">Diagnostics &amp; speed test</string>
+    <string name="settings_diagnostics_sub">Throughput, latency, RSSI, logs</string>
+    <string name="settings_dev">DEV</string>
+    <string name="settings_diag_pick">Diagnostics</string>
+    <string name="settings_diag_host">Host console (create group + speed test)</string>
+    <string name="settings_diag_client">Client console (scan + speed test + proximity radar)</string>
+
+    <!-- clean host / client modes -->
+    <string name="host_clean_title">Be discoverable</string>
+    <string name="host_clean_sub">Keep this screen open — people nearby who open Discover can see your profile and say hi. Enter the chat below once they join.</string>
+    <string name="host_clean_waiting">Advertising · waiting for someone nearby…</string>
+    <string name="client_clean_title">Discover nearby people</string>
+    <string name="client_clean_sub">Scan for people who turned on "Let others discover me", tap one to view their profile and connect.</string>
+
+    <!-- peer detail / card stack -->
+    <string name="back">Back</string>
+    <string name="peer_connect">Make a connection</string>
+    <string name="peer_skip">Skip</string>
+    <string name="card_say_hi">Say hi</string>
+    <string name="card_empty">No one nearby yet. Stay on this screen — people appear as they\'re found.</string>
+    <string name="card_hint_swipe">Swipe left to skip · right to say hi</string>
+    <string name="card_nearby_badge">Nearby</string>
+
+    <!-- connecting ceremony -->
+    <string name="connecting_title">Making your direct link</string>
+    <string name="connecting_sub">Check that both phones show the same code</string>
+    <string name="connecting_step_found">Found each other</string>
+    <string name="connecting_step_found_sub">Discovered over BLE, profile read</string>
+    <string name="connecting_step_secure">Securing the channel</string>
+    <string name="connecting_step_secure_sub">Keys exchanged on-device · ports randomized</string>
+    <string name="connecting_step_link">Checking the link</string>
+    <string name="connecting_step_link_sub">Quick connectivity check · then the chat opens</string>
+    <string name="connecting_footer">Everything travels device to device. Nothing touches the internet.</string>
 
     <string name="host_title">Host Mode</string>
     <string name="transport_wifi_direct">Wi-Fi Direct (no router)</string>
@@ -31,7 +88,7 @@
     <string name="host_wifi_direct_hint">Wi-Fi Direct mode. No router or shared Wi-Fi is required. Start host to create a P2P group.</string>
     <string name="host_start_wifi_direct">Starting Wi-Fi Direct host transport.</string>
     <string name="host_creating_group">Wi-Fi Direct host: creating P2P group.</string>
-    <string name="host_group_owner_ip">Wi-Fi Direct group owner address: %1$s</string>
+    <string name="host_group_owner_ip">Wi-Fi Direct system group owner IP: %1$s · session ports randomized</string>
     <string name="host_start_nearby">Starting Google Nearby host transport.</string>
     <string name="host_nearby_advertising">Google Nearby P2P_STAR advertising. No IP address is used.</string>
     <string name="host_permissions_denied">Some permissions were denied; Wi-Fi Direct / Nearby may not start.</string>
@@ -51,6 +108,11 @@
     <string name="client_host_ip_hint">Host IP (auto-discoverable)</string>
     <string name="client_discover">Auto discover</string>
     <string name="client_scan_nearby">🔍 Scan nearby people (BLE)</string>
+    <string name="client_proximity_start">📡 Proximity radar (live signal)</string>
+    <string name="client_proximity_stop">⏹ Stop radar</string>
+    <string name="client_proximity_none">Move the phones closer…</string>
+    <string name="client_proximity_hint">Live estimate from BLE signal strength — rough distance only</string>
+    <string name="client_proximity_value">%1$s · %2$d dBm · ~%3$s</string>
     <string name="client_chat">💬 Enter chat (connect to host first)</string>
     <string name="client_status_initial">Not connected. Join the host hotspot, then tap auto discover.</string>
     <string name="client_section_signal">2 · Current Wi-Fi signal (refreshes every second)</string>
@@ -87,7 +149,9 @@
     <string name="client_not_connected">Not connected</string>
     <string name="client_wait_permissions_discover">Waiting for permissions. Grant them, then tap auto discover again.</string>
     <string name="client_search_wifi_direct">Searching Wi-Fi Direct peers...</string>
+    <string name="client_wifi_detecting_ports">Wi-Fi Direct connected. Reading host session ports...</string>
     <string name="client_wifi_ready">Wi-Fi Direct ready. Host IP: %1$s</string>
+    <string name="client_wifi_ports_failed">Wi-Fi Direct connected, but session port negotiation failed; using default ports. Host IP: %1$s. Live calls or speed tests may fail. Try auto discover again.</string>
     <string name="client_search_nearby">Searching Google Nearby hosts...</string>
     <string name="client_nearby_requested">Nearby connection requested: %1$s</string>
     <string name="client_no_nearby">No Nearby host connected. Check Google Play services support.</string>
@@ -129,6 +193,36 @@
     <string name="profile_avatar_desc">Avatar photo</string>
     <string name="profile_pick_photo">Choose photo</string>
     <string name="profile_remove_photo">Remove photo</string>
+    <string name="profile_media_title">Photos / videos</string>
+    <string name="profile_section_vitals">Vitals</string>
+    <string name="profile_section_photos">Photos &amp; videos</string>
+    <string name="profile_section_prompts">Prompts</string>
+    <string name="profile_add_media">Add</string>
+    <string name="profile_cover">Cover</string>
+    <string name="profile_set_cover">Set as cover</string>
+    <string name="profile_vitals_done">Done</string>
+    <string name="profile_blocks_title">Profile layout</string>
+    <string name="profile_add_photo">Add photo</string>
+    <string name="profile_add_video">Add video</string>
+    <string name="profile_media_limit">Add up to 6 photos/videos</string>
+    <string name="profile_media_photo">Photo</string>
+    <string name="profile_media_video">Video %1$s</string>
+    <string name="profile_video_preview_only">Video is large, saved its cover preview</string>
+    <string name="profile_play_voice">Play voice</string>
+    <string name="profile_play_video">Play video</string>
+    <string name="profile_video_not_stored">Only the cover frame was saved, not the full video (it exceeded the size limit on import)</string>
+    <string name="profile_video_pending_transfer">Their video has not been transferred yet — it loads automatically after you enter the chat</string>
+    <string name="profile_video_pending_label">Video loads after entering chat</string>
+    <string name="profile_video_compressing">Compressing video…</string>
+    <string name="profile_photo_processing">Processing photo…</string>
+    <string name="profile_video_quality_title">Choose video quality</string>
+    <string name="profile_video_quality_high">High · 1080p / 8 Mbps (bigger file, slower transfer)</string>
+    <string name="profile_video_quality_standard">Standard · 720p / 4 Mbps (recommended)</string>
+    <string name="profile_video_quality_light">Light · 480p / 2 Mbps (smallest)</string>
+    <string name="profile_move_up">Up</string>
+    <string name="profile_move_down">Down</string>
+    <string name="profile_remove_block_confirm">Remove this item?</string>
+    <string name="profile_media_play_failed">Playback failed: %1$s</string>
     <string name="profile_name_hint">Nickname (required)</string>
     <string name="profile_age_hint">Age</string>
     <string name="profile_emoji_hint">Avatar emoji (for example 😎)</string>
@@ -213,6 +307,11 @@
     <string name="chat_not_connected_image">Not connected yet, so images cannot be sent.</string>
     <string name="chat_image_process_failed">Image processing failed</string>
     <string name="chat_read_video_failed">Could not read video: %1$s</string>
+    <string name="chat_video_source_camera">Record a video</string>
+    <string name="chat_video_source_gallery">Choose from gallery</string>
+    <string name="chat_video_too_large">Video too large (max %1$d MB) — pick a shorter one or compress first</string>
+    <string name="chat_video_unavailable">Video file unavailable or not fully received yet</string>
+    <string name="chat_video_play_failed">Cannot play video (%1$s)</string>
     <string name="chat_video_message">📹 Video message (%1$s MB)</string>
     <string name="chat_sending_progress">sending %1$d%%</string>
     <string name="chat_send_failed">❌ send failed: %1$s</string>
@@ -241,6 +340,7 @@
     <string name="chat_too_short">Too short</string>
     <string name="chat_no_voice_detected">No voice detected. Sending cancelled.</string>
     <string name="chat_voice_message">🎤 Voice message %1$d″</string>
+    <string name="chat_voice_play_desc">Play voice</string>
     <string name="chat_connected_wait_profile">✅ Connected, waiting for peer profile...</string>
     <string name="chat_connected_pipeline">✅ Peer entered, connection established · messages are checked on device (keyword rules)</string>
     <string name="chat_mystery_bio">This person has not written anything yet.</string>
@@ -272,6 +372,12 @@
     <string name="chat_waiting_retry">Peer has not entered chat yet, waiting... (%1$d/%2$d)</string>
     <string name="chat_bad_frame">Invalid data frame (%1$d)</string>
     <string name="chat_unknown_frame">Unknown frame type (%1$d)</string>
+    <string name="chat_protocol_hello">Protocol HELLO: %1$s</string>
+    <string name="chat_file_chunk_progress">Receiving %1$s: %2$d%%</string>
+    <string name="chat_file_chunk_offset_mismatch">%1$s chunk offset mismatch: got %2$d, have %3$d</string>
+    <string name="chat_file_checksum_failed">%1$s checksum failed; discarded</string>
+    <string name="chat_file_resume_failed">%1$s resume failed: %2$s</string>
+    <string name="chat_unknown_file_kind">Unknown file kind: %1$s</string>
     <string name="chat_not_connected_peer">Not connected to peer yet</string>
     <string name="chat_send_failed_state">Send failed: %1$s</string>
     <string name="chat_not_connected_yet">Not connected yet</string>
@@ -287,6 +393,7 @@
 
     <string name="call_audio_no_permission">Microphone permission is missing; live voice cannot start.</string>
     <string name="call_audio_running">Live voice call in progress</string>
+    <string name="call_audio_stats">Live voice · %1$s %2$s:%3$d · TX %4$d kbps/%5$d fps peak %10$d · RX %6$d kbps/%7$d fps peak %11$d · frames %8$d/%9$d · drop %12$d</string>
     <string name="call_audio_start_failed">Live voice failed to start: %1$s</string>
     <string name="call_audio_ended">Live voice ended</string>
     <string name="call_video_no_permission">Camera permission is missing; video call cannot start.</string>
@@ -294,7 +401,7 @@
     <string name="call_video_ended">Live video ended</string>
     <string name="call_video_no_camera">Video capture failed: front and back cameras are unavailable</string>
     <string name="call_video_frame_failed">Video frame processing failed: %1$s</string>
-    <string name="call_video_stats">Live video call · local %1$d remote %2$d · %3$s · %4$d kbps · %5$d fps · q%6$d</string>
+    <string name="call_video_stats">Live video · local %1$d remote %2$d · %3$s · %4$d kbps · %5$d fps · q%6$d · queue %7$d drop %8$d</string>
     <string name="chart_waiting">Waiting for test...</string>
     <string name="server_discovery_started">Discovery service started (UDP port %1$d)</string>
     <string name="server_discovery_request">Received discovery request: %1$s</string>
@@ -319,6 +426,7 @@
     <string name="ble_profile_received">Received peer profile (%1$dB)</string>
     <string name="ble_profile_read_failed">Profile read failed (status %1$d)</string>
     <string name="ble_profile_with_avatar_received">Received peer profile (%1$dB, with avatar preview)</string>
+    <string name="ble_profile_progress">Reading peer profile: %1$dB</string>
     <string name="ble_profile_chunk_failed">Profile chunk read failed (status %1$d)</string>
     <string name="ble_secure_handshake_failed">Secure handshake failed: %1$s</string>
     <string name="ble_secure_cred_parse_failed">Encrypted credentials parse failed: %1$s</string>
@@ -335,6 +443,45 @@
     <string name="ble_payload_ready">BLE payload ready: profile preview %1$dB / credentials %2$dB</string>
     <string name="ble_peripheral_unsupported">This device does not support BLE peripheral advertising, so clients cannot discover you nearby.</string>
     <string name="ble_advertising">BLE advertising. Nearby clients can see you from “Scan nearby people”.</string>
+    <string name="ble_host_requested">Connection request from %1$s — creating group…</string>
+    <string name="ble_grant_rejected">Rejected an unauthorized credential request (%1$s)</string>
+    <string name="connecting_system_dialog_hint">If the system asks to join a network / choose a device, tap Allow</string>
+    <string name="peer_accept">Accept</string>
+    <string name="peer_request_meta">wants a direct connection · accepting starts the pairing</string>
+    <string name="peer_request_unknown">Someone nearby</string>
+    <string name="direct_status_requesting">Sending them a connection request…</string>
+    <string name="direct_status_request_sent">Request delivered · waiting for them to accept…</string>
+    <string name="direct_status_searching">Looking for them…</string>
+    <string name="direct_status_reading">Reading connection credentials…</string>
+    <string name="direct_status_waiting">Not ready yet · still waiting…</string>
+    <string name="direct_failed_back">Couldn\'t connect. Make sure they\'re on the radar screen with Discoverable on, then try again</string>
+    <string name="onboard_sub">Fully offline nearby connections need these permissions to work</string>
+    <string name="onboard_perm_nearby_title">Nearby devices (Bluetooth)</string>
+    <string name="onboard_perm_nearby_desc">Required to discover people nearby and make direct connections</string>
+    <string name="onboard_perm_location_title">Precise location</string>
+    <string name="onboard_perm_location_desc">Android requires location for Bluetooth scanning; we never collect or upload your location</string>
+    <string name="onboard_bt_title">Bluetooth</string>
+    <string name="onboard_bt_desc">With Bluetooth off nobody can see anyone — tap to enable</string>
+    <string name="onboard_grant">Grant permissions</string>
+    <string name="onboard_bt_enable">Enable</string>
+    <string name="onboard_enter">Enter LocalConnect</string>
+    <string name="onboard_status_ok">Ready</string>
+    <string name="onboard_status_missing">Not granted</string>
+    <string name="onboard_status_bt_off">Off</string>
+    <string name="onboard_privacy_note">Everything travels device to device. Nothing touches a server</string>
+    <string name="radar_bt_off">Bluetooth is off · tap here to enable</string>
+    <string name="presence_channel_name">Discoverable</string>
+    <string name="presence_notif_title">Discoverable is on</string>
+    <string name="presence_notif_text">People nearby can see you, even with the screen locked</string>
+    <string name="presence_notif_stop">Stop</string>
+    <string name="request_channel_name">Connection requests</string>
+    <string name="request_notif_title">%1$s wants to connect</string>
+    <string name="request_notif_text">Tap to review their profile and decide</string>
+    <string name="onboard_battery_title">Keep alive in background</string>
+    <string name="onboard_battery_desc">Aggressive OEM systems kill background apps. Exempting battery optimization keeps you discoverable while locked (optional)</string>
+    <string name="onboard_battery_grant">Exempt</string>
+    <string name="onboard_perm_notif_title">Notifications</string>
+    <string name="onboard_perm_notif_desc">Alerts you to incoming connection requests (even on the lock screen)</string>
     <string name="ble_advertise_failed">BLE advertising failed (code %1$d)</string>
     <string name="ble_advertise_permission_missing">Bluetooth permission missing; cannot advertise: %1$s</string>
     <string name="ble_kind_profile">profile</string>
@@ -345,6 +492,4 @@
     <string name="ble_sent_payload">BLE sent %1$s (%2$dB) to %3$s</string>
     <string name="ble_pairing_code_host">BLE pairing code %1$s (%2$s)</string>
     <string name="ble_ecdh_failed">BLE ECDH failed: %1$s</string>
-    <string name="ble_profile_progress">Reading peer profile: %1$dB</string>
-    <string name="ble_grant_rejected">Rejected an unauthorized credential request (%1$s)</string>
 </resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      Expose the whole cache dir so FileProvider can serve any temp media we write there:
+      chat-session-* (received/sent chat video & images), profile-preview (peer profile
+      video/audio previews), and the legacy profile-media dir. VideoView's MediaPlayer runs
+      in a separate process and can't read raw app-private file paths on some OEMs, so it
+      must go through a content:// URI.
+    -->
+    <cache-path
+        name="app_cache"
+        path="." />
+    <!-- Persistent profile media (the owner's own photos/videos). -->
+    <files-path
+        name="profile_media"
+        path="profile-media/" />
+</paths>

@@ -29,6 +29,80 @@ data class ProfilePrompt(
     }
 }
 
+/**
+ * A profile photo or video. The full-resolution bytes live in a file (see [ProfileMediaStore]),
+ * referenced here by [mediaId]; only a small [thumbB64] preview is inline for instant display.
+ * [localPath] is a runtime-only resolved path to the full file (owner: filesDir; peer: the file
+ * received over FILE_CHUNK) and is never serialized.
+ */
+data class ProfileMedia(
+    val kind: String = KIND_PHOTO,
+    val thumbB64: String = "",
+    val mediaId: String = "",
+    val mime: String = "",
+    val size: Long = 0L,
+    val sha256: String = "",
+    val label: String = "",
+    val localPath: String = "",
+) {
+    /** Wire/persistence descriptor — small: thumbnail + file reference, no full bytes. */
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("kind", kind)
+        put("thumb", thumbB64)
+        put("mediaId", mediaId)
+        put("mime", mime)
+        put("size", size)
+        put("sha256", sha256)
+        put("label", label)
+    }
+
+    companion object {
+        const val KIND_PHOTO = "photo"
+        const val KIND_VIDEO = "video"
+
+        fun fromJson(o: JSONObject): ProfileMedia = ProfileMedia(
+            kind = o.optString("kind").ifBlank { KIND_PHOTO },
+            thumbB64 = o.optString("thumb"),
+            mediaId = o.optString("mediaId"),
+            mime = o.optString("mime"),
+            size = o.optLong("size"),
+            sha256 = o.optString("sha256"),
+            label = o.optString("label"),
+        )
+    }
+}
+
+data class ProfileBlock(
+    val kind: String = KIND_PROMPT,
+    val prompt: ProfilePrompt? = null,
+    val media: ProfileMedia? = null,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("kind", kind)
+        when (kind) {
+            KIND_MEDIA -> media?.let { put("media", it.toJson()) }
+            else -> prompt?.let { put("prompt", it.toJson()) }
+        }
+    }
+
+    companion object {
+        const val KIND_PROMPT = "prompt"
+        const val KIND_MEDIA = "media"
+
+        fun fromJson(o: JSONObject): ProfileBlock? {
+            val kind = o.optString("kind").ifBlank { KIND_PROMPT }
+            return when (kind) {
+                KIND_MEDIA -> o.optJSONObject("media")?.let {
+                    ProfileBlock(kind = KIND_MEDIA, media = ProfileMedia.fromJson(it))
+                }
+                else -> o.optJSONObject("prompt")?.let {
+                    ProfileBlock(kind = KIND_PROMPT, prompt = ProfilePrompt.fromJson(it))
+                }
+            }
+        }
+    }
+}
+
 object ProfileOptions {
     val promptKeys = listOf(
         "together_we_could",
@@ -118,7 +192,9 @@ data class UserProfile(
     val lookingFor: String = "",
     val futurePlan: String = "",
     val prompts: List<ProfilePrompt> = emptyList(),
-    /** 头像照片：512px JPEG 的 base64（约 30-80KB），空串表示未设置，回退 emoji */
+    val media: List<ProfileMedia> = emptyList(),
+    val blocks: List<ProfileBlock> = emptyList(),
+    /** 头像照片：最长边 768px JPEG(86) 的 base64（约 60-200KB），空串表示未设置，回退 emoji */
     val avatarB64: String = "",
 ) {
     fun isComplete(): Boolean = name.isNotBlank()
@@ -131,6 +207,51 @@ data class UserProfile(
         }
     } catch (_: Exception) {
         null
+    }
+
+    fun orderedBlocks(): List<ProfileBlock> = blocks.ifEmpty {
+        buildList {
+            prompts.take(MAX_PROMPTS).forEach {
+                add(ProfileBlock(kind = ProfileBlock.KIND_PROMPT, prompt = it))
+            }
+            media.take(MAX_MEDIA).forEach {
+                add(ProfileBlock(kind = ProfileBlock.KIND_MEDIA, media = it))
+            }
+        }
+    }
+
+    /** Every distinct media item in this profile (media list + block media), deduped by mediaId. */
+    fun allMedia(): List<ProfileMedia> =
+        (media + orderedBlocks().mapNotNull { it.media })
+            .filter { it.mediaId.isNotBlank() }
+            .distinctBy { it.mediaId }
+
+    /** Map every media item's [ProfileMedia.localPath] (owner side: resolve mediaId → filesDir file). */
+    fun withResolvedMediaPaths(context: Context): UserProfile {
+        fun resolve(m: ProfileMedia): ProfileMedia =
+            if (m.mediaId.isNotBlank() && ProfileMediaStore.exists(context, m.mediaId)) {
+                m.copy(localPath = ProfileMediaStore.file(context, m.mediaId).absolutePath)
+            } else {
+                m
+            }
+        return copy(
+            media = media.map(::resolve),
+            blocks = blocks.map { b ->
+                if (b.kind == ProfileBlock.KIND_MEDIA && b.media != null) b.copy(media = resolve(b.media)) else b
+            },
+        )
+    }
+
+    /** Return a copy with the given media id's [localPath] set (used when a peer file arrives). */
+    fun withMediaPath(mediaId: String, path: String): UserProfile {
+        fun patch(m: ProfileMedia): ProfileMedia =
+            if (m.mediaId == mediaId) m.copy(localPath = path) else m
+        return copy(
+            media = media.map(::patch),
+            blocks = blocks.map { b ->
+                if (b.kind == ProfileBlock.KIND_MEDIA && b.media != null) b.copy(media = patch(b.media)) else b
+            },
+        )
     }
 
     fun toJson(): String = JSONObject().apply {
@@ -149,14 +270,20 @@ data class UserProfile(
         put("prompts", JSONArray().apply {
             prompts.take(MAX_PROMPTS).forEach { put(it.toJson()) }
         })
+        put("media", JSONArray().apply {
+            media.take(MAX_MEDIA).forEach { put(it.toJson()) }
+        })
+        put("blocks", JSONArray().apply {
+            orderedBlocks().forEach { put(it.toJson()) }
+        })
         put("avatar", avatarB64)
     }.toString()
 
     /**
      * 加入前经 BLE 传输的资料预览。
      * 硬约束：ATT 协议规定单个 GATT 特征值最大 512 字节（Android 底层强制），
-     * 无法携带照片——预览只含截短的文字字段（全中文最坏情况约 320B），
-     * 完整资料（含照片）在入群后经信令通道走 WiFi 交换。
+     * 所以这里只放截短文字、低清 JPEG 预览和极短语音；完整资料和可播放媒体
+     * 在入群后经 Wi-Fi 聊天协议分块交换。
      */
     fun toPreviewJson(): String = JSONObject().apply {
         put("name", name.take(16))
@@ -170,16 +297,38 @@ data class UserProfile(
         put("faith", faith)
         put("lookingFor", lookingFor)
         if (prompts.isNotEmpty()) {
+            var includedAudio = false
             put("prompts", JSONArray().apply {
-                prompts.take(2).forEach {
+                prompts.take(PREVIEW_MAX_PROMPTS).forEach {
                     put(JSONObject().apply {
                         put("key", it.key)
                         put("answer", it.answer.take(32))
+                        if (!includedAudio && canIncludePreviewAudio(it.audioB64)) {
+                            put("audio", it.audioB64)
+                            includedAudio = true
+                        }
                     })
                 }
             })
         }
-        avatarPreviewB64()?.let { put("avatar", it) }
+        val previewMedia = media.ifEmpty {
+            orderedBlocks().mapNotNull { it.media }.take(MAX_MEDIA)
+        }
+        if (previewMedia.isNotEmpty()) {
+            put("media", JSONArray().apply {
+                previewMedia.take(PREVIEW_MAX_MEDIA).forEach { item ->
+                    put(JSONObject().apply {
+                        put("kind", item.kind)
+                        // The thumbnail is already small; downscale further for the BLE/preview budget.
+                        put("thumb", previewImageB64(item.thumbB64))
+                        put("label", item.label)
+                    })
+                }
+            })
+        }
+        // 128px/q58 ≈ 4-8KB base64 — noticeably sharper than the old 96px/q48 while keeping the
+        // BLE chunked read (480B/read) around 1-2s for the whole preview payload.
+        avatarPreviewB64(maxSide = 128, quality = 58)?.let { put("avatar", it) }
     }.toString()
 
     fun detailLines(context: Context): List<String> = listOfNotNull(
@@ -206,11 +355,11 @@ data class UserProfile(
         return lines.joinToString("\n\n").ifBlank { context.getString(R.string.profile_empty_bio) }
     }
 
-    private fun avatarPreviewB64(): String? = try {
+    private fun avatarPreviewB64(maxSide: Int, quality: Int): String? = try {
         val src = avatarBitmap() ?: return null
-        val maxSide = maxOf(src.width, src.height)
-        val bmp = if (maxSide > 96) {
-            val scale = 96f / maxSide
+        val sourceMaxSide = maxOf(src.width, src.height)
+        val bmp = if (sourceMaxSide > maxSide) {
+            val scale = maxSide.toFloat() / sourceMaxSide
             Bitmap.createScaledBitmap(
                 src,
                 (src.width * scale).toInt().coerceAtLeast(1),
@@ -221,11 +370,39 @@ data class UserProfile(
             src
         }
         val baos = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 68, baos)
+        bmp.compress(Bitmap.CompressFormat.JPEG, quality, baos)
         Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     } catch (_: Exception) {
         null
     }
+
+    private fun previewImageB64(sourceB64: String): String {
+        return try {
+        if (sourceB64.isBlank()) return ""
+        val bytes = Base64.decode(sourceB64, Base64.NO_WRAP)
+        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return ""
+        val maxSide = maxOf(src.width, src.height)
+        val bmp = if (maxSide > PREVIEW_MEDIA_MAX_SIDE) {
+            val scale = PREVIEW_MEDIA_MAX_SIDE.toFloat() / maxSide
+            Bitmap.createScaledBitmap(
+                src,
+                (src.width * scale).toInt().coerceAtLeast(1),
+                (src.height * scale).toInt().coerceAtLeast(1),
+                true,
+            )
+        } else {
+            src
+        }
+        val baos = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 64, baos)
+        Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun canIncludePreviewAudio(audioB64: String): Boolean =
+        audioB64.isNotBlank() && audioB64.length <= PREVIEW_AUDIO_MAX_BASE64_CHARS
 
     companion object {
         fun fromJson(json: String): UserProfile = try {
@@ -238,6 +415,30 @@ data class UserProfile(
                         add(ProfilePrompt.fromJson(item))
                     }
                 }
+            }
+            val mediaArray = o.optJSONArray("media")
+            val media = buildList {
+                if (mediaArray != null) {
+                    for (i in 0 until mediaArray.length().coerceAtMost(MAX_MEDIA)) {
+                        val item = mediaArray.optJSONObject(i) ?: continue
+                        add(ProfileMedia.fromJson(item))
+                    }
+                }
+            }
+            val blockArray = o.optJSONArray("blocks")
+            val blocks = buildList {
+                if (blockArray != null) {
+                    for (i in 0 until blockArray.length().coerceAtMost(MAX_PROMPTS + MAX_MEDIA)) {
+                        val item = blockArray.optJSONObject(i) ?: continue
+                        ProfileBlock.fromJson(item)?.let { add(it) }
+                    }
+                }
+            }
+            val derivedPrompts = prompts.ifEmpty {
+                blocks.mapNotNull { it.prompt }.take(MAX_PROMPTS)
+            }
+            val derivedMedia = media.ifEmpty {
+                blocks.mapNotNull { it.media }.take(MAX_MEDIA)
             }
             UserProfile(
                 name = o.optString("name"),
@@ -252,7 +453,9 @@ data class UserProfile(
                 faith = o.optString("faith"),
                 lookingFor = o.optString("lookingFor"),
                 futurePlan = o.optString("futurePlan"),
-                prompts = prompts,
+                prompts = derivedPrompts,
+                media = derivedMedia,
+                blocks = blocks,
                 avatarB64 = o.optString("avatar"),
             )
         } catch (_: Exception) {
@@ -260,6 +463,12 @@ data class UserProfile(
         }
 
         const val MAX_PROMPTS = 10
+        const val MAX_MEDIA = 6
+        private const val PREVIEW_MAX_PROMPTS = 3
+        private const val PREVIEW_MEDIA_MAX_SIDE = 220
+        private const val PREVIEW_MAX_MEDIA = 2
+        private const val PREVIEW_AUDIO_MAX_BYTES = 96 * 1024
+        private const val PREVIEW_AUDIO_MAX_BASE64_CHARS = PREVIEW_AUDIO_MAX_BYTES * 4 / 3 + 8
     }
 }
 
@@ -267,14 +476,101 @@ object ProfileStore {
     private const val PREFS = "user_profile"
     private const val KEY = "json"
 
+    // load() is called from both Activity onCreate (main thread) and SignalChannel's background
+    // profileProvider; synchronize so the one-time legacy migration can't run twice concurrently
+    // (which would mint duplicate media files and race the prefs write).
+    @Synchronized
     fun load(context: Context): UserProfile {
-        val json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY, null) ?: return UserProfile()
-        return UserProfile.fromJson(json)
+        // One-time migration: older builds inlined full media as base64 ("image"/"video"). Move
+        // those bytes out to files so we never load a giant base64 string into memory again.
+        val migrated = runCatching { migrateLegacyMediaIfNeeded(context, raw) }.getOrDefault(raw)
+        if (migrated !== raw) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, migrated).apply()
+        }
+        return UserProfile.fromJson(migrated).withResolvedMediaPaths(context)
     }
 
+    @Synchronized
     fun save(context: Context, profile: UserProfile) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY, profile.toJson()).apply()
+        // Sweep media files no longer referenced by this profile.
+        ProfileMediaStore.gc(context, profile.allMedia().map { it.mediaId }.toSet())
+    }
+
+    /**
+     * If any media object still carries legacy inline base64, decode it into a file and rewrite
+     * the media object as a descriptor. Best-effort: an item that fails to migrate is dropped
+     * (its bytes are lost, but the app doesn't crash and stops carrying the base64).
+     */
+    private fun migrateLegacyMediaIfNeeded(context: Context, raw: String): String {
+        val root = JSONObject(raw)
+        var changed = false
+        // Legacy toJson carried the same media in BOTH the "media" array and "blocks" — dedupe by
+        // content so one photo doesn't become two files with two different mediaIds.
+        val migratedByContent = HashMap<String, JSONObject>()
+        fun migrateMediaObj(m: JSONObject): JSONObject? {
+            if (m.optString("mediaId").isNotBlank()) return m // already new format
+            val image = m.optString("image")
+            val video = m.optString("video")
+            if (image.isBlank() && video.isBlank()) return m
+            changed = true
+            val contentKey = if (video.isNotBlank()) video else image
+            migratedByContent[contentKey]?.let { return it }
+            return runCatching {
+                val kind = m.optString("kind").ifBlank { ProfileMedia.KIND_PHOTO }
+                val bytes = Base64.decode(contentKey, Base64.NO_WRAP)
+                val mediaId = ProfileMediaStore.saveBytes(context, bytes)
+                val file = ProfileMediaStore.file(context, mediaId)
+                val thumb = if (video.isNotBlank()) image else downscaleB64(image, 256)
+                JSONObject().apply {
+                    put("kind", kind)
+                    put("thumb", thumb)
+                    put("mediaId", mediaId)
+                    put("mime", if (video.isNotBlank()) "video/mp4" else "image/jpeg")
+                    put("size", file.length())
+                    put("sha256", ProfileMediaStore.sha256(file))
+                    put("label", m.optString("label"))
+                }.also { migratedByContent[contentKey] = it }
+            }.getOrNull() // drop on failure
+        }
+        root.optJSONArray("media")?.let { arr ->
+            val out = JSONArray()
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { migrateMediaObj(it)?.let(out::put) }
+            }
+            root.put("media", out)
+        }
+        root.optJSONArray("blocks")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val b = arr.optJSONObject(i) ?: continue
+                if (b.optString("kind") == ProfileBlock.KIND_MEDIA) {
+                    val migrated = b.optJSONObject("media")?.let(::migrateMediaObj)
+                    if (migrated != null) b.put("media", migrated) else b.remove("media")
+                }
+            }
+        }
+        return if (changed) root.toString() else raw
+    }
+
+    private fun downscaleB64(sourceB64: String, maxSide: Int): String = try {
+        if (sourceB64.isBlank()) "" else {
+            val bytes = Base64.decode(sourceB64, Base64.NO_WRAP)
+            val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return ""
+            val longEdge = maxOf(src.width, src.height)
+            val bmp = if (longEdge > maxSide) {
+                val scale = maxSide.toFloat() / longEdge
+                Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1), true)
+            } else {
+                src
+            }
+            val baos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 62, baos)
+            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        }
+    } catch (_: Throwable) {
+        ""
     }
 }

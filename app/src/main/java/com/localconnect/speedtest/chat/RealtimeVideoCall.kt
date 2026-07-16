@@ -25,6 +25,7 @@ import java.io.DataOutputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Collections
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -38,6 +39,7 @@ class RealtimeVideoCall(
     private val lifecycleOwner: LifecycleOwner,
     private val isHost: Boolean,
     private val peerIp: String,
+    private val mediaPort: Int = ChatProtocol.VIDEO_MEDIA_PORT,
     private val localView: ImageView,
     private val remoteView: ImageView,
     private val panel: View,
@@ -46,7 +48,7 @@ class RealtimeVideoCall(
     private val running = AtomicBoolean(false)
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val sendQueue = ArrayBlockingQueue<ByteArray>(2)
-    private var serverSocket: ServerSocket? = null
+    private val serverSockets = Collections.synchronizedList(mutableListOf<ServerSocket>())
     private var socket: Socket? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var localFrames = 0
@@ -60,6 +62,7 @@ class RealtimeVideoCall(
     private val sentBytesWindow = AtomicLong(0)
     private val sentFramesWindow = AtomicInteger(0)
     private val droppedFramesWindow = AtomicInteger(0)
+    private val totalDroppedFrames = AtomicInteger(0)
     @Volatile
     private var connectedPeer: String? = null
 
@@ -87,10 +90,11 @@ class RealtimeVideoCall(
 
     fun stop() {
         if (!running.getAndSet(false)) return
-        runCatching { serverSocket?.close() }
+        serverSockets.toList().forEach { runCatching { it.close() } }
+        serverSockets.clear()
         runCatching { socket?.close() }
         runCatching { cameraProvider?.unbindAll() }
-        serverSocket = null
+        cameraExecutor.shutdownNow()
         socket = null
         connectedPeer = null
         sendQueue.clear()
@@ -98,35 +102,48 @@ class RealtimeVideoCall(
         onState(context.getString(R.string.call_video_ended))
     }
 
+    /**
+     * If the negotiated session port failed to reach the peer (see SessionPorts), fall back
+     * to also trying the legacy fixed port — same dual-listen/dual-try pattern ChatSession
+     * and SignalChannel already use, so a stale/default port on one side doesn't silently
+     * strand the call with no diagnostic beyond "never connects".
+     */
+    private fun candidatePorts(): List<Int> =
+        if (mediaPort == ChatProtocol.VIDEO_MEDIA_PORT) listOf(ChatProtocol.VIDEO_MEDIA_PORT) else listOf(mediaPort, ChatProtocol.VIDEO_MEDIA_PORT)
+
     private fun startTransport() {
         if (isHost) {
-            thread(name = "lc-video-tcp-host", isDaemon = true) {
-                val server = runCatching {
-                    ServerSocket().apply {
-                        reuseAddress = true
-                        bind(InetSocketAddress(ChatProtocol.VIDEO_MEDIA_PORT))
+            candidatePorts().forEach { listenPort ->
+                thread(name = "lc-video-tcp-host-$listenPort", isDaemon = true) {
+                    val server = runCatching {
+                        ServerSocket().apply {
+                            reuseAddress = true
+                            bind(InetSocketAddress(listenPort))
+                        }
+                    }.getOrElse { e ->
+                        if (running.get()) {
+                            onState(context.getString(R.string.call_video_start_failed, e.message ?: e.javaClass.simpleName))
+                        }
+                        return@thread
                     }
-                }.getOrElse { e ->
-                    if (running.get()) {
-                        onState(context.getString(R.string.call_video_start_failed, e.message ?: e.javaClass.simpleName))
+                    serverSockets.add(server)
+                    while (running.get()) {
+                        val accepted = runCatching { server.accept() }.getOrNull() ?: break
+                        serveConnection(accepted)
                     }
-                    return@thread
-                }
-                serverSocket = server
-                while (running.get()) {
-                    val accepted = runCatching { server.accept() }.getOrNull() ?: break
-                    serveConnection(accepted)
                 }
             }
         } else {
             thread(name = "lc-video-tcp-client", isDaemon = true) {
                 while (running.get()) {
-                    val connected = runCatching {
-                        Socket().apply {
-                            tcpNoDelay = true
-                            connect(InetSocketAddress(peerIp, ChatProtocol.VIDEO_MEDIA_PORT), CONNECT_TIMEOUT_MS)
-                        }
-                    }.getOrNull()
+                    val connected = candidatePorts().firstNotNullOfOrNull { candidate ->
+                        runCatching {
+                            Socket().apply {
+                                tcpNoDelay = true
+                                connect(InetSocketAddress(peerIp, candidate), CONNECT_TIMEOUT_MS)
+                            }
+                        }.getOrNull()
+                    }
                     if (connected != null) {
                         serveConnection(connected)
                     }
@@ -161,17 +178,23 @@ class RealtimeVideoCall(
     }
 
     private fun sendLoop(output: DataOutputStream) {
-        while (running.get()) {
-            val jpeg = sendQueue.poll(500, TimeUnit.MILLISECONDS) ?: continue
-            runCatching {
-                output.writeInt(jpeg.size)
-                output.write(jpeg)
-                output.flush()
-                sentBytesWindow.addAndGet(jpeg.size.toLong())
-                sentFramesWindow.incrementAndGet()
-            }.onFailure {
-                return
+        try {
+            while (running.get()) {
+                val jpeg = sendQueue.poll(500, TimeUnit.MILLISECONDS) ?: continue
+                runCatching {
+                    output.writeInt(jpeg.size)
+                    output.write(jpeg)
+                    output.flush()
+                    sentBytesWindow.addAndGet(jpeg.size.toLong())
+                    sentFramesWindow.incrementAndGet()
+                }.onFailure {
+                    return
+                }
             }
+        } catch (_: InterruptedException) {
+            // sender.interrupt() from serveConnection()'s finally block lands here while
+            // parked in poll(); this is the normal teardown signal, not an error.
+        } catch (_: Exception) {
         }
     }
 
@@ -190,6 +213,7 @@ class RealtimeVideoCall(
     private fun startCamera() {
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
+            if (!running.get()) return@addListener
             val provider = future.get()
             cameraProvider = provider
             val analysis = ImageAnalysis.Builder()
@@ -239,6 +263,7 @@ class RealtimeVideoCall(
         if (!sendQueue.offer(jpeg)) {
             sendQueue.poll()
             droppedFramesWindow.incrementAndGet()
+            totalDroppedFrames.incrementAndGet()
             sendQueue.offer(jpeg)
         }
     }
@@ -310,6 +335,8 @@ class RealtimeVideoCall(
                 lastKbps,
                 lastFps,
                 currentJpegQuality,
+                sendQueue.size,
+                totalDroppedFrames.get(),
             ),
         )
     }

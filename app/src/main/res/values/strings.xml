@@ -15,7 +15,64 @@
     <string name="main_client_hint">先连接主机的热点，再进入此模式</string>
     <string name="main_profile">我的主页（约会资料）</string>
     <string name="main_profile_hint">进入聊天前先填好资料，连接后自动交换</string>
-    <string name="main_footer">UDP 45678 发现 · TCP 45679 测速 · TCP 45680 聊天\n所有数据仅在两台设备之间传输，不经过互联网</string>
+    <string name="main_footer">UDP 45678 发现 · 会话端口配对后随机协商\n所有数据仅在两台设备之间传输，不经过互联网</string>
+
+    <!-- Modern UI · Discover home -->
+    <string name="brand_name">LocalConnect</string>
+    <string name="home_discoverable">可被发现</string>
+    <string name="home_discoverable_on">可被发现 · 已开</string>
+    <string name="home_eyebrow">附近 · 完全离线</string>
+    <string name="radar_you">你</string>
+    <string name="radar_hint_enable">打开“可被发现”，同时向附近的人展示自己并发现他们</string>
+    <string name="radar_scanning">正在寻找附近的人…</string>
+    <string name="radar_status_count">附近有 %1$d 人 · 点头像查看</string>
+    <string name="radar_status_none">还没发现附近的人，靠近一点试试</string>
+    <string name="radar_peer_loading">正在加载对方资料…</string>
+    <string name="home_title">发现身边的人</string>
+    <string name="home_body">数据只在两台手机之间直连传输，不经过任何服务器。填好资料，打开发现，向附近的人打个招呼。</string>
+    <string name="home_cta_discover">发现附近的人</string>
+    <string name="home_privacy">端到端 · 设备直连 · 不上传云端</string>
+    <string name="tab_discover">发现</string>
+    <string name="tab_me">我</string>
+    <string name="settings_title">设置</string>
+    <string name="settings_discoverable">让别人发现我</string>
+    <string name="settings_discoverable_sub">作为主机广播，附近的人能扫描到你</string>
+    <string name="settings_strict">严格模式</string>
+    <string name="settings_strict_sub">端侧关键词内容审查</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_diagnostics">诊断 &amp; 测速</string>
+    <string name="settings_diagnostics_sub">吞吐、延迟、信号强度、日志</string>
+    <string name="settings_dev">DEV</string>
+    <string name="settings_diag_pick">诊断入口</string>
+    <string name="settings_diag_host">主机诊断台（建群 + 测速）</string>
+    <string name="settings_diag_client">客户端诊断台（扫描 + 测速 + 靠近雷达）</string>
+
+    <!-- clean host / client modes -->
+    <string name="host_clean_title">让别人发现我</string>
+    <string name="host_clean_sub">保持此页开着——附近的人打开「发现」就能看到你的资料并向你打招呼。对方加入后点下面进入聊天。</string>
+    <string name="host_clean_waiting">正在广播 · 等待附近的人加入…</string>
+    <string name="client_clean_title">发现附近的人</string>
+    <string name="client_clean_sub">扫描附近正在「让别人发现我」的人，点选即可查看资料并连接。</string>
+
+    <!-- peer detail / card stack -->
+    <string name="back">返回</string>
+    <string name="peer_connect">发起连接</string>
+    <string name="peer_skip">跳过</string>
+    <string name="card_say_hi">打招呼</string>
+    <string name="card_empty">附近暂时没有人。保持在此页，扫描到会自动出现。</string>
+    <string name="card_hint_swipe">左滑跳过 · 右滑打招呼</string>
+    <string name="card_nearby_badge">附近的人</string>
+
+    <!-- connecting ceremony -->
+    <string name="connecting_title">正在建立直连</string>
+    <string name="connecting_sub">确认两台手机显示同一组数字</string>
+    <string name="connecting_step_found">已找到彼此</string>
+    <string name="connecting_step_found_sub">通过 BLE 发现并读取资料</string>
+    <string name="connecting_step_secure">正在加密信道</string>
+    <string name="connecting_step_secure_sub">密钥已在设备本地交换 · 端口随机化</string>
+    <string name="connecting_step_link">正在校验链路</string>
+    <string name="connecting_step_link_sub">快速连通性检查 · 随后进入聊天</string>
+    <string name="connecting_footer">所有数据都在设备之间直连，不经过互联网。</string>
 
     <string name="host_title">主机模式</string>
     <string name="transport_wifi_direct">Wi-Fi Direct (no router)</string>
@@ -31,7 +88,7 @@
     <string name="host_wifi_direct_hint">Wi-Fi Direct 直连模式。无需路由器或共享 Wi-Fi。启动主机后会创建 P2P 群组。</string>
     <string name="host_start_wifi_direct">正在启动 Wi-Fi Direct 主机传输。</string>
     <string name="host_creating_group">Wi-Fi Direct 主机：正在创建 P2P 群组。</string>
-    <string name="host_group_owner_ip">Wi-Fi Direct 群主地址：%1$s</string>
+    <string name="host_group_owner_ip">Wi-Fi Direct 系统群主 IP：%1$s · 会话端口已随机</string>
     <string name="host_start_nearby">正在启动 Google Nearby 主机传输。</string>
     <string name="host_nearby_advertising">Google Nearby P2P_STAR 广播中。此模式不使用 IP 地址。</string>
     <string name="host_permissions_denied">部分权限被拒绝；Wi-Fi Direct / Nearby 可能无法启动。</string>
@@ -51,6 +108,11 @@
     <string name="client_host_ip_hint">主机 IP（可自动发现）</string>
     <string name="client_discover">自动发现</string>
     <string name="client_scan_nearby">🔍 扫描附近的人（BLE）</string>
+    <string name="client_proximity_start">📡 靠近雷达（实时信号）</string>
+    <string name="client_proximity_stop">⏹ 停止雷达</string>
+    <string name="client_proximity_none">移动手机靠近对方…</string>
+    <string name="client_proximity_hint">基于 BLE 信号强度实时估算，仅供粗略判断距离</string>
+    <string name="client_proximity_value">%1$s · %2$d dBm · 约 %3$s</string>
     <string name="client_chat">💬 进入聊天（需先连上主机）</string>
     <string name="client_status_initial">未连接——先连上主机的热点，再点自动发现</string>
     <string name="client_section_signal">2 · 当前 WiFi 信号（每秒刷新）</string>
@@ -87,7 +149,9 @@
     <string name="client_not_connected">未连接</string>
     <string name="client_wait_permissions_discover">正在等待权限；授予后再点一次自动发现。</string>
     <string name="client_search_wifi_direct">正在搜索 Wi-Fi Direct 设备...</string>
+    <string name="client_wifi_detecting_ports">Wi-Fi Direct 已连接，正在读取主机会话端口...</string>
     <string name="client_wifi_ready">Wi-Fi Direct 已就绪。主机 IP：%1$s</string>
+    <string name="client_wifi_ports_failed">Wi-Fi Direct 已连接，但会话端口协商失败；已使用默认端口。主机 IP：%1$s。实时通话或测速可能不可用，请重试自动发现。</string>
     <string name="client_search_nearby">正在搜索 Google Nearby 主机...</string>
     <string name="client_nearby_requested">Nearby 连接已请求：%1$s</string>
     <string name="client_no_nearby">没有连接到 Nearby 主机。请检查 Google Play 服务支持。</string>
@@ -129,6 +193,36 @@
     <string name="profile_avatar_desc">头像照片</string>
     <string name="profile_pick_photo">选择照片</string>
     <string name="profile_remove_photo">移除照片</string>
+    <string name="profile_media_title">照片 / 视频</string>
+    <string name="profile_section_vitals">基本资料</string>
+    <string name="profile_section_photos">照片 &amp; 视频</string>
+    <string name="profile_section_prompts">互动问答</string>
+    <string name="profile_add_media">添加</string>
+    <string name="profile_cover">封面</string>
+    <string name="profile_set_cover">设为封面</string>
+    <string name="profile_vitals_done">完成</string>
+    <string name="profile_blocks_title">资料排版</string>
+    <string name="profile_add_photo">添加照片</string>
+    <string name="profile_add_video">添加视频</string>
+    <string name="profile_media_limit">最多添加 6 个照片/视频</string>
+    <string name="profile_media_photo">照片</string>
+    <string name="profile_media_video">视频 %1$s</string>
+    <string name="profile_video_preview_only">视频太大，已保存封面预览</string>
+    <string name="profile_play_voice">播放录音</string>
+    <string name="profile_play_video">播放视频</string>
+    <string name="profile_video_not_stored">该视频只保存了封面，未存完整视频（导入时超过大小上限）</string>
+    <string name="profile_video_pending_transfer">对方的视频还没传输过来，进入聊天后会自动加载</string>
+    <string name="profile_video_pending_label">视频将在进入聊天后加载</string>
+    <string name="profile_video_compressing">正在压缩视频…</string>
+    <string name="profile_photo_processing">正在处理照片…</string>
+    <string name="profile_video_quality_title">选择视频画质</string>
+    <string name="profile_video_quality_high">高清 · 1080p / 8 Mbps（文件较大，传输稍慢）</string>
+    <string name="profile_video_quality_standard">标准 · 720p / 4 Mbps（推荐）</string>
+    <string name="profile_video_quality_light">流畅 · 480p / 2 Mbps（最省流量）</string>
+    <string name="profile_move_up">上移</string>
+    <string name="profile_move_down">下移</string>
+    <string name="profile_remove_block_confirm">移除这一项？</string>
+    <string name="profile_media_play_failed">播放失败：%1$s</string>
     <string name="profile_name_hint">昵称（必填）</string>
     <string name="profile_age_hint">年龄</string>
     <string name="profile_emoji_hint">头像 emoji（如 😎）</string>
@@ -213,6 +307,11 @@
     <string name="chat_not_connected_image">还没连上对方，暂时不能发图片</string>
     <string name="chat_image_process_failed">图片处理失败</string>
     <string name="chat_read_video_failed">读取视频失败：%1$s</string>
+    <string name="chat_video_source_camera">拍摄视频</string>
+    <string name="chat_video_source_gallery">从相册选择</string>
+    <string name="chat_video_too_large">视频太大（上限 %1$d MB），请选更短的或先压缩</string>
+    <string name="chat_video_unavailable">视频文件不可用或尚未接收完整</string>
+    <string name="chat_video_play_failed">视频无法播放（%1$s）</string>
     <string name="chat_video_message">📹 视频消息 (%1$s MB)</string>
     <string name="chat_sending_progress">发送中 %1$d%%</string>
     <string name="chat_send_failed">❌ 发送失败：%1$s</string>
@@ -241,6 +340,7 @@
     <string name="chat_too_short">说话时间太短</string>
     <string name="chat_no_voice_detected">没有检测到说话声，已取消发送</string>
     <string name="chat_voice_message">🎤 语音消息 %1$d″</string>
+    <string name="chat_voice_play_desc">播放语音</string>
     <string name="chat_connected_wait_profile">✅ 已连接，等待对方资料…</string>
     <string name="chat_connected_pipeline">✅ 对方已进入，连接建立 · 消息经端侧审查管线（规则词表模式）</string>
     <string name="chat_mystery_bio">这个人很神秘，什么都没写</string>
@@ -272,6 +372,12 @@
     <string name="chat_waiting_retry">对方还没进入聊天页，等待中…（%1$d/%2$d）</string>
     <string name="chat_bad_frame">非法数据帧（%1$d）</string>
     <string name="chat_unknown_frame">未知帧类型（%1$d）</string>
+    <string name="chat_protocol_hello">协议 HELLO：%1$s</string>
+    <string name="chat_file_chunk_progress">%1$s 接收中：%2$d%%</string>
+    <string name="chat_file_chunk_offset_mismatch">%1$s 分片 offset 不匹配：收到 %2$d，已有 %3$d</string>
+    <string name="chat_file_checksum_failed">%1$s 校验失败，已丢弃</string>
+    <string name="chat_file_resume_failed">%1$s 续传失败：%2$s</string>
+    <string name="chat_unknown_file_kind">未知文件类型：%1$s</string>
     <string name="chat_not_connected_peer">还没连上对方</string>
     <string name="chat_send_failed_state">发送失败：%1$s</string>
     <string name="chat_not_connected_yet">尚未连接</string>
@@ -287,6 +393,7 @@
 
     <string name="call_audio_no_permission">没有录音权限，无法开始实时语音</string>
     <string name="call_audio_running">实时语音通话中</string>
+    <string name="call_audio_stats">实时语音 · %1$s %2$s:%3$d · TX %4$d kbps/%5$d fps peak %10$d · RX %6$d kbps/%7$d fps peak %11$d · 帧 %8$d/%9$d · 丢%12$d</string>
     <string name="call_audio_start_failed">实时语音启动失败：%1$s</string>
     <string name="call_audio_ended">实时语音已结束</string>
     <string name="call_video_no_permission">没有相机权限，无法开始视频通话</string>
@@ -294,7 +401,7 @@
     <string name="call_video_ended">实时视频已结束</string>
     <string name="call_video_no_camera">视频采集启动失败：前后摄像头都不可用</string>
     <string name="call_video_frame_failed">视频采集帧处理失败：%1$s</string>
-    <string name="call_video_stats">实时视频通话中 · 本地%1$d 远端%2$d · %3$s · %4$d kbps · %5$d fps · q%6$d</string>
+    <string name="call_video_stats">实时视频 · 本地%1$d 远端%2$d · %3$s · %4$d kbps · %5$d fps · q%6$d · 队列%7$d 丢帧%8$d</string>
     <string name="chart_waiting">等待测试…</string>
     <string name="server_discovery_started">发现服务已启动（UDP 端口 %1$d）</string>
     <string name="server_discovery_request">收到发现请求：%1$s</string>
@@ -319,6 +426,7 @@
     <string name="ble_profile_received">已收到对方资料（%1$dB）</string>
     <string name="ble_profile_read_failed">资料读取失败（status %1$d）</string>
     <string name="ble_profile_with_avatar_received">已收到对方资料（%1$dB，含头像预览）</string>
+    <string name="ble_profile_progress">正在读取对方资料：%1$dB</string>
     <string name="ble_profile_chunk_failed">资料分片读取失败（status %1$d）</string>
     <string name="ble_secure_handshake_failed">安全握手失败：%1$s</string>
     <string name="ble_secure_cred_parse_failed">加密凭据解析失败：%1$s</string>
@@ -335,6 +443,45 @@
     <string name="ble_payload_ready">BLE 载荷就绪：资料预览 %1$dB / 凭据 %2$dB</string>
     <string name="ble_peripheral_unsupported">此设备不支持 BLE 外围广播——客户端无法通过“附近的人”发现你</string>
     <string name="ble_advertising">BLE 广播中：附近的客户端可在“扫描附近的人”里看到你</string>
+    <string name="ble_host_requested">收到连接请求（%1$s），开始建群…</string>
+    <string name="ble_grant_rejected">拒绝了未授权的凭据请求（%1$s）</string>
+    <string name="connecting_system_dialog_hint">若系统弹出“要连接的设备/加入网络”确认框，请点允许</string>
+    <string name="peer_accept">接受连接</string>
+    <string name="peer_request_meta">想与你建立直连 · 接受后开始配对</string>
+    <string name="peer_request_unknown">附近有人</string>
+    <string name="direct_status_requesting">正在向对方发送连接请求…</string>
+    <string name="direct_status_request_sent">请求已送达 · 等待对方接受…</string>
+    <string name="direct_status_searching">正在寻找对方…</string>
+    <string name="direct_status_reading">正在读取连接凭据…</string>
+    <string name="direct_status_waiting">对方尚未就绪 · 继续等待…</string>
+    <string name="direct_failed_back">没连上。请确认对方在雷达页并已开“可被发现”，再试一次</string>
+    <string name="onboard_sub">完全离线的近场连接，需要以下权限才能工作</string>
+    <string name="onboard_perm_nearby_title">附近设备（蓝牙）</string>
+    <string name="onboard_perm_nearby_desc">用于发现附近的人、向对方发起直连</string>
+    <string name="onboard_perm_location_title">精确位置</string>
+    <string name="onboard_perm_location_desc">安卓要求授予定位才能进行蓝牙扫描；我们不收集、不上传你的位置</string>
+    <string name="onboard_bt_title">蓝牙开关</string>
+    <string name="onboard_bt_desc">蓝牙关着就谁也看不见谁 — 点右侧开启</string>
+    <string name="onboard_grant">授权</string>
+    <string name="onboard_bt_enable">开启</string>
+    <string name="onboard_enter">进入 LocalConnect</string>
+    <string name="onboard_status_ok">已就绪</string>
+    <string name="onboard_status_missing">未授权</string>
+    <string name="onboard_status_bt_off">未开启</string>
+    <string name="onboard_privacy_note">所有数据设备间直连传输，不经过任何服务器</string>
+    <string name="radar_bt_off">蓝牙未开启 · 点这里开启</string>
+    <string name="presence_channel_name">可被发现</string>
+    <string name="presence_notif_title">可被发现已开启</string>
+    <string name="presence_notif_text">附近的人可以看到你，锁屏也有效</string>
+    <string name="presence_notif_stop">停止</string>
+    <string name="request_channel_name">连接请求</string>
+    <string name="request_notif_title">%1$s 想与你连接</string>
+    <string name="request_notif_text">点按查看对方资料并决定是否接受</string>
+    <string name="onboard_battery_title">后台保活</string>
+    <string name="onboard_battery_desc">MIUI 等系统会杀后台。豁免电池优化后，锁屏也能保持可被发现（可选）</string>
+    <string name="onboard_battery_grant">豁免</string>
+    <string name="onboard_perm_notif_title">通知</string>
+    <string name="onboard_perm_notif_desc">收到连接请求时提醒你（含锁屏时）</string>
     <string name="ble_advertise_failed">BLE 广播启动失败（code %1$d）</string>
     <string name="ble_advertise_permission_missing">蓝牙权限缺失，无法广播：%1$s</string>
     <string name="ble_kind_profile">资料</string>
@@ -345,6 +492,4 @@
     <string name="ble_sent_payload">BLE 发送%1$s（%2$dB）给 %3$s</string>
     <string name="ble_pairing_code_host">BLE 配对确认码 %1$s（%2$s）</string>
     <string name="ble_ecdh_failed">BLE ECDH 失败：%1$s</string>
-    <string name="ble_profile_progress">正在读取对方资料：%1$dB</string>
-    <string name="ble_grant_rejected">拒绝了未授权的凭据请求（%1$s）</string>
 </resources>

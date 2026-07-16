@@ -1,4 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.LocalConnect" parent="Theme.Material3.DayNight.NoActionBar" />
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Dark-only. The app deliberately ships a single warm-black theme. -->
+    <style name="Theme.LocalConnect" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/violet_2</item>
+        <item name="colorOnPrimary">@color/accent_on</item>
+        <item name="colorPrimaryContainer">@color/black_3</item>
+        <item name="colorOnPrimaryContainer">@color/white_1</item>
+        <item name="colorSecondary">@color/violet_1</item>
+
+        <item name="android:colorBackground">@color/black_1</item>
+        <item name="colorSurface">@color/black_2</item>
+        <item name="colorOnSurface">@color/white_1</item>
+        <item name="colorSurfaceVariant">@color/black_3</item>
+        <item name="colorOnSurfaceVariant">@color/grey_1</item>
+        <item name="colorOutline">@color/line_1</item>
+
+        <item name="android:windowBackground">@color/black_1</item>
+        <item name="android:statusBarColor">@color/black_1</item>
+        <item name="android:navigationBarColor">@color/black_1</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColorPrimary">@color/white_1</item>
+        <item name="android:textColorSecondary">@color/grey_1</item>
+        <item name="android:textColorHint">@color/grey_4</item>
+
+        <item name="colorControlActivated">@color/violet_2</item>
+    </style>
+
+    <!-- Bottom sheet with 28dp top corners (settings sheet). -->
+    <style name="Theme.LocalConnect.BottomSheet" parent="Theme.Material3.Dark.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/LC.BottomSheet.Modal</item>
+    </style>
+    <style name="LC.BottomSheet.Modal" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/black_2</item>
+        <item name="shapeAppearanceOverlay">@style/LC.Shape.BottomSheet</item>
+    </style>
+    <style name="LC.Shape.BottomSheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
 </resources>
