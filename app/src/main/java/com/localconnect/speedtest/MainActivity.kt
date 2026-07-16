@@ -18,6 +18,7 @@ import com.localconnect.speedtest.model.ProfileStore
 import com.localconnect.speedtest.model.UserProfile
 import com.localconnect.speedtest.ui.RadarView
 import com.localconnect.speedtest.wifidirect.WifiRestoreHelper
+import java.util.UUID
 
 /**
  * Discover home: a live proximity radar. Presence advertising (being discoverable) is decoupled from
@@ -89,6 +90,9 @@ class MainActivity : LocalizedActivity() {
             consentActive = false
             val grantNonce = pendingGrantNonce
             pendingGrantNonce = null
+            // The consent screen may be displaying while its avatar preview is still arriving.
+            // Whichever action the user chose, that read no longer has a consumer.
+            scanner?.closeGatt()
             if (result.resultCode == RESULT_OK) {
                 PresenceService.stop(this)
                 suppressPresenceOnce = true
@@ -310,7 +314,10 @@ class MainActivity : LocalizedActivity() {
         }
     }
 
-    /** One-off BLE profile read of the requester (has the photo), then the consent page. */
+    /**
+     * Open the consent page with the small request payload immediately, then upgrade that same
+     * screen when the requester's avatar preview finishes reading over BLE.
+     */
     private fun fetchRequesterProfileThenConsent(
         device: BluetoothDevice,
         requester: Nearby?,
@@ -318,27 +325,21 @@ class MainActivity : LocalizedActivity() {
         name: String?,
     ) {
         val s = scanner ?: run { launchConsentPage(fallbackJson, name); return }
-        var done = false
-        val show = { json: String? ->
-            if (!done) {
-                done = true
-                launchConsentPage(json ?: fallbackJson, name)
-            }
-        }
-        // Don't make the user wait forever if the fetch stalls.
-        binding.radar.postDelayed({ show(null) }, CONSENT_FETCH_TIMEOUT_MS)
+        val requestId = UUID.randomUUID().toString()
+        PeerProfileUpdateBus.begin(requestId, fallbackJson)
         s.fetchProfileOnly(device) { json ->
             runOnUiThread {
                 if (!json.isNullOrBlank() && requester != null) {
                     requester.previewJson = json
                     runCatching { UserProfile.fromJson(json) }.getOrNull()?.let { requester.avatar = it.avatarBitmap() }
                 }
-                show(json)
+                PeerProfileUpdateBus.complete(requestId, json)
             }
         }
+        launchConsentPage(fallbackJson, name, requestId)
     }
 
-    private fun launchConsentPage(json: String?, name: String?) {
+    private fun launchConsentPage(json: String?, name: String?, profileUpdateId: String? = null) {
         if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
             consentActive = false
             return
@@ -349,6 +350,7 @@ class MainActivity : LocalizedActivity() {
                 .putExtra(PeerDetailActivity.EXTRA_PROFILE_JSON, json)
                 .putExtra(PeerDetailActivity.EXTRA_META, "$title · ${getString(R.string.peer_request_meta)}")
                 .putExtra(PeerDetailActivity.EXTRA_ACCEPT, true)
+                .putExtra(PeerDetailActivity.EXTRA_PROFILE_UPDATE_ID, profileUpdateId)
         )
     }
 
@@ -593,7 +595,5 @@ class MainActivity : LocalizedActivity() {
         /** A quiet same-name sibling of a live entry is a leftover rotation — evict quickly. */
         private const val SAME_NAME_FAST_EVICT_MS = 3_000L
 
-        /** Cap on how long the consent page waits for the requester's photo before showing text. */
-        private const val CONSENT_FETCH_TIMEOUT_MS = 4_000L
     }
 }

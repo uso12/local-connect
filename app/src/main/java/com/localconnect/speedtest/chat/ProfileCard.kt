@@ -40,7 +40,8 @@ object ProfileCard {
         val basics = view.findViewById<TextView>(R.id.dialogBasics)
         val promptsTitle = view.findViewById<TextView>(R.id.dialogPromptsTitle)
         val prompts = view.findViewById<LinearLayout>(R.id.dialogPrompts)
-        progress.progress = loadProgress.coerceIn(0, 100)
+        progress.isIndeterminate = loadProgress < 0
+        if (loadProgress >= 0) progress.progress = loadProgress.coerceIn(0, 100)
         progress.visibility = if (loadProgress >= 100) View.GONE else View.VISIBLE
 
         val bmp = profile?.avatarBitmap() ?: profile?.orderedBlocks()

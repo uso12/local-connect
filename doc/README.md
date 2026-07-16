@@ -15,6 +15,7 @@
 | [HARDWARE_TEST_MATRIX.md](HARDWARE_TEST_MATRIX.md) | 只使用两台安卓手机和一台 Mac 的构建、安装和验收流程 | 是 |
 | [PHASE0_BASELINE.md](PHASE0_BASELINE.md) | 原始快照、五类提交、构建记录与恢复命令 | 是，恢复依据 |
 | [PHASE1_PROTOCOL_DEFENSE.md](PHASE1_PROTOCOL_DEFENSE.md) | 首批协议/内存防御范围、自动测试和两机兼容 smoke test | 是，阶段执行记录 |
+| [PHASE1_BLE_PROFILE_PROGRESSIVE.md](PHASE1_BLE_PROFILE_PROGRESSIVE.md) | BLE 资料渐进加载、隐私安全诊断日志和两机头像验证 | 是，阶段执行记录 |
 | [CLAUDE_AUDIT_REVIEW_AND_GROWTH.md](CLAUDE_AUDIT_REVIEW_AND_GROWTH.md) | Claude 2026-07-15 对主审计的逐条复审、Roadmap/增长建议，以及 Codex（codex_gpt-5）的二次代码核验；修正项已于 2026-07-16 回写主审计与协议文档 | 复审意见；与主审计冲突时以代码证据为准 |
 | [../local-connect-showcase.html](../local-connect-showcase.html) | Claude 2026-07-16 生成的对外单文件展示页（含深/浅两张长图 PNG）；能力徽章口径与主审计一致（已实现/原型/规划中） | 对外材料，不作为工程事实依据 |
 

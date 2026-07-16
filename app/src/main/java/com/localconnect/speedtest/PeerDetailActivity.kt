@@ -15,16 +15,20 @@ import com.localconnect.speedtest.model.UserProfile
  */
 class PeerDetailActivity : LocalizedActivity() {
 
+    private lateinit var container: LinearLayout
+    private var profileJson: String? = null
+    private var extraMeta: String? = null
+    private var profileUpdateId: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_peer_detail)
 
-        val json = intent.getStringExtra(EXTRA_PROFILE_JSON)
-        val extraMeta = intent.getStringExtra(EXTRA_META)
-        val profile = json?.let { UserProfile.fromJson(it) }
-
-        findViewById<LinearLayout>(R.id.peerDetailContainer)
-            .addView(ProfileCard.build(this, profile, extraMeta))
+        profileJson = intent.getStringExtra(EXTRA_PROFILE_JSON)
+        extraMeta = intent.getStringExtra(EXTRA_META)
+        profileUpdateId = intent.getStringExtra(EXTRA_PROFILE_UPDATE_ID)
+        container = findViewById(R.id.peerDetailContainer)
+        renderProfile(profileJson, loading = profileUpdateId != null)
 
         findViewById<ImageButton>(R.id.buttonBack).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.buttonSkip).setOnClickListener { finish() }
@@ -38,7 +42,41 @@ class PeerDetailActivity : LocalizedActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        profileUpdateId?.let { requestId ->
+            val observing = PeerProfileUpdateBus.observe(requestId) { state ->
+                runOnUiThread {
+                    profileJson = state.profileJson
+                    renderProfile(profileJson, state.loading)
+                }
+            }
+            // Process recreation loses the in-memory BLE operation; keep the fallback usable
+            // instead of leaving a progress indicator spinning forever.
+            if (!observing) renderProfile(profileJson, loading = false)
+        }
+    }
+
+    override fun onStop() {
+        profileUpdateId?.let(PeerProfileUpdateBus::removeObserver)
+        super.onStop()
+    }
+
+    private fun renderProfile(json: String?, loading: Boolean) {
+        val profile = json?.let { runCatching { UserProfile.fromJson(it) }.getOrNull() }
+        container.removeAllViews()
+        container.addView(
+            ProfileCard.build(
+                this,
+                profile,
+                extraMeta,
+                loadProgress = if (loading) -1 else 100,
+            ),
+        )
+    }
+
     override fun onDestroy() {
+        if (!isChangingConfigurations) profileUpdateId?.let(PeerProfileUpdateBus::clear)
         ProfileCard.cleanupCache(this)
         super.onDestroy()
     }
@@ -49,5 +87,8 @@ class PeerDetailActivity : LocalizedActivity() {
 
         /** true = incoming-request consent screen: primary button reads "Accept". */
         const val EXTRA_ACCEPT = "acceptMode"
+
+        /** Process-local [PeerProfileUpdateBus] key for an in-flight BLE preview read. */
+        const val EXTRA_PROFILE_UPDATE_ID = "profileUpdateId"
     }
 }

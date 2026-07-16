@@ -14,6 +14,7 @@ import android.bluetooth.le.AdvertiseSettings
 import android.bluetooth.le.BluetoothLeAdvertiser
 import android.content.Context
 import android.os.ParcelUuid
+import android.util.Log
 import com.localconnect.speedtest.R
 import com.localconnect.speedtest.transport.SessionPorts
 import org.json.JSONObject
@@ -78,6 +79,7 @@ class BleHostAdvertiser(
         allowanceConsumed = false
         val adapter = btManager.adapter
         if (adapter == null || !adapter.isEnabled) {
+            Log.w(TAG, "advertiser role=host state=unavailable reason=bluetooth_off")
             onLog(context.getString(R.string.ble_bluetooth_off_advertise))
             return
         }
@@ -95,6 +97,11 @@ class BleHostAdvertiser(
         sessionKeys.clear()
         profileOffsets.clear()
         onLog(context.getString(R.string.ble_payload_ready, profileJson.size, credentialsJson.size))
+        Log.i(
+            TAG,
+            "advertiser role=host state=start_requested profileBytes=${profileJson.size} " +
+                "credentialBytes=${credentialsJson.size} grantBound=${allowedNonce != null}",
+        )
 
         try {
             gattServer = btManager.openGattServer(context.applicationContext, gattCallback)
@@ -155,6 +162,7 @@ class BleHostAdvertiser(
 
             val leAdvertiser = adapter.bluetoothLeAdvertiser
             if (leAdvertiser == null) {
+                Log.w(TAG, "advertiser role=host state=unavailable reason=no_peripheral_support")
                 onLog(context.getString(R.string.ble_peripheral_unsupported))
                 return
             }
@@ -173,22 +181,26 @@ class BleHostAdvertiser(
                 .build()
             val cb = object : AdvertiseCallback() {
                 override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
+                    Log.i(TAG, "advertiser role=host state=started")
                     onLog(context.getString(R.string.ble_advertising))
                 }
 
                 override fun onStartFailure(errorCode: Int) {
+                    Log.e(TAG, "advertiser role=host state=start_failed errorCode=$errorCode")
                     onLog(context.getString(R.string.ble_advertise_failed, errorCode))
                 }
             }
             advertiseCallback = cb
             leAdvertiser.startAdvertising(settings, data, scanResponse, cb)
         } catch (e: SecurityException) {
+            Log.e(TAG, "advertiser role=host state=start_failed reason=permission")
             onLog(context.getString(R.string.ble_advertise_permission_missing, e.message ?: e.javaClass.simpleName))
         }
     }
 
     @SuppressLint("MissingPermission")
     fun stop() {
+        val wasStarted = advertiseCallback != null
         try {
             advertiseCallback?.let { advertiser?.stopAdvertising(it) }
         } catch (_: Exception) {
@@ -202,6 +214,7 @@ class BleHostAdvertiser(
         keyPair = null
         sessionKeys.clear()
         profileOffsets.clear()
+        if (wasStarted) Log.i(TAG, "advertiser role=host state=stopped")
     }
 
     private val gattCallback = object : BluetoothGattServerCallback() {
@@ -399,6 +412,8 @@ class BleHostAdvertiser(
     }
 
     companion object {
+        private const val TAG = "LocalConnect.BLE"
+
         /** GATT 单次响应留出协议余量，避免撞上 ATT 512B 上限 */
         private const val LEGACY_PROFILE_MAX_BYTES = 480
         private const val NAME_FALLBACK_MAX_BYTES = 24

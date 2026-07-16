@@ -16,6 +16,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.os.SystemClock
+import android.util.Log
 import com.localconnect.speedtest.R
 import com.localconnect.speedtest.chat.ChatProtocol
 import com.localconnect.speedtest.model.ProfileJsonValidator
@@ -109,14 +111,17 @@ class BleScanner(
             }
 
             override fun onScanFailed(errorCode: Int) {
+                Log.e(TAG, "scanner state=failed errorCode=$errorCode")
                 onLog(context.getString(R.string.ble_scan_failed, errorCode))
             }
         }
         scanCallback = cb
         return try {
             leScanner.startScan(listOf(filter), settings, cb)
+            Log.i(TAG, "scanner state=started mode=low_latency")
             true
         } catch (e: SecurityException) {
+            Log.e(TAG, "scanner state=start_failed reason=permission")
             onLog(context.getString(R.string.ble_scan_permission_missing, e.message ?: e.javaClass.simpleName))
             false
         }
@@ -128,11 +133,13 @@ class BleScanner(
         // GATT operation watchdogs too, letting a dead-address connect hang unguarded.
         scanAutoStop?.let { handler.removeCallbacks(it) }
         scanAutoStop = null
+        val wasStarted = scanCallback != null
         try {
             scanCallback?.let { scanner?.stopScan(it) }
         } catch (_: Exception) {
         }
         scanCallback = null
+        if (wasStarted) Log.i(TAG, "scanner state=stopped")
     }
 
     // ---------- 单次 GATT 会话：先读资料预览，再读入群凭据 ----------
@@ -142,6 +149,9 @@ class BleScanner(
     private var pendingProfileBytes = ByteArrayOutputStream()
     private var pendingProfileOffset = 0
     private var nextProfileProgressLog = PROFILE_PROGRESS_STEP
+    private var profileReadStartedAtMs = 0L
+    private var profileChunkCount = 0
+    private var profileReadMode = "none"
     private var pendingKeyPair: KeyPair? = null
     private var pendingAesKey: ByteArray? = null
     private var pendingPairingCode: String? = null
@@ -191,10 +201,19 @@ class BleScanner(
         resetSession()
         profileOnly = true
         onProfileOnly = onResult
-        armWatchdog(PROFILE_ONLY_TIMEOUT_MS) { finishProfileOnly(null) }
+        beginProfileRead("preview")
+        armWatchdog(PROFILE_ONLY_TIMEOUT_MS) {
+            Log.w(
+                TAG,
+                "profile_read state=timeout mode=$profileReadMode bytes=$pendingProfileOffset " +
+                    "chunks=$profileChunkCount elapsedMs=${profileElapsedMs()}",
+            )
+            finishProfileOnly(null)
+        }
         try {
             gatt = device.connectGatt(context.applicationContext, false, gattCallback)
         } catch (e: SecurityException) {
+            Log.e(TAG, "profile_read state=connect_failed mode=$profileReadMode reason=permission")
             finishProfileOnly(null)
         }
     }
@@ -246,11 +265,15 @@ class BleScanner(
         pendingProfileBytes = ByteArrayOutputStream()
         pendingProfileOffset = 0
         nextProfileProgressLog = PROFILE_PROGRESS_STEP
+        profileReadStartedAtMs = 0L
+        profileChunkCount = 0
+        profileReadMode = "none"
         pendingKeyPair = null
         pendingAesKey = null
         pendingPairingCode = null
         profileOnly = false
         onProfileOnly = null
+        onProfileProgress = null
         hostRequestMode = false
         onHostRequestDone = null
         skipProfile = false
@@ -264,7 +287,9 @@ class BleScanner(
         clearWatchdog()
         val cb = onProfileOnly
         onProfileOnly = null
-        cb?.invoke(validatedProfileOrNull(profile))
+        val validated = validatedProfileOrNull(profile)
+        logProfileReadFinished(validated != null)
+        cb?.invoke(validated)
     }
 
     private fun finishHostRequest(ok: Boolean) {
@@ -292,6 +317,7 @@ class BleScanner(
         pendingProfileBytes = ByteArrayOutputStream()
         pendingProfileOffset = 0
         nextProfileProgressLog = PROFILE_PROGRESS_STEP
+        beginProfileRead("host")
         pendingKeyPair = null
         pendingAesKey = null
         pendingPairingCode = null
@@ -311,8 +337,11 @@ class BleScanner(
     private fun finish(ssid: String?, pass: String?, ip: String?, ports: SessionPorts = SessionPorts()) {
         if (finished) return
         finished = true
+        clearWatchdog()
+        val validatedProfile = validatedProfileOrNull(pendingProfile)
+        logProfileReadFinished(validatedProfile != null)
         onInfo?.invoke(
-            HostInfo(validatedProfileOrNull(pendingProfile), ssid, pass, ip, ports, pendingPairingCode),
+            HostInfo(validatedProfile, ssid, pass, ip, ports, pendingPairingCode),
         )
     }
 
@@ -322,8 +351,29 @@ class BleScanner(
             ProfileJsonValidator.requireValid(profile)
             profile
         }.onFailure {
+            Log.w(TAG, "profile_read state=rejected reason=schema")
             onLog(context.getString(R.string.ble_profile_rejected, it.message ?: "invalid"))
         }.getOrNull()
+    }
+
+    private fun beginProfileRead(mode: String) {
+        profileReadMode = mode
+        profileReadStartedAtMs = SystemClock.elapsedRealtime()
+        profileChunkCount = 0
+        Log.i(TAG, "profile_read state=started mode=$mode")
+    }
+
+    private fun profileElapsedMs(): Long =
+        if (profileReadStartedAtMs == 0L) 0L else SystemClock.elapsedRealtime() - profileReadStartedAtMs
+
+    private fun logProfileReadFinished(accepted: Boolean) {
+        if (profileReadStartedAtMs == 0L) return
+        Log.i(
+            TAG,
+            "profile_read state=finished mode=$profileReadMode accepted=$accepted " +
+                "bytes=$pendingProfileOffset chunks=$profileChunkCount elapsedMs=${profileElapsedMs()}",
+        )
+        profileReadStartedAtMs = 0L
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
@@ -335,10 +385,16 @@ class BleScanner(
                 return
             }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
+                if (profileReadStartedAtMs != 0L) {
+                    Log.i(TAG, "profile_read state=connected mode=$profileReadMode status=$status")
+                }
                 g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                 // 默认 MTU 23 装不下资料/凭据 JSON，先协商到最大以减少 read-long 轮数
                 if (!g.requestMtu(517)) g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                if (profileReadStartedAtMs != 0L) {
+                    Log.i(TAG, "profile_read state=disconnected mode=$profileReadMode status=$status")
+                }
                 when {
                     hostRequestMode -> finishHostRequest(false)
                     profileOnly -> finishProfileOnly(pendingProfile)
@@ -358,6 +414,12 @@ class BleScanner(
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (g !== gatt) return
             val svc = g.getService(BleConstants.SERVICE_UUID)
+            if (profileReadStartedAtMs != 0L) {
+                Log.i(
+                    TAG,
+                    "profile_read state=services mode=$profileReadMode status=$status available=${svc != null}",
+                )
+            }
             if (svc == null) {
                 onLog(context.getString(R.string.ble_no_service))
                 if (hostRequestMode) finishHostRequest(false)
@@ -404,6 +466,8 @@ class BleScanner(
                         @Suppress("DEPRECATION")
                         val raw = characteristic.value ?: ByteArray(0)
                         pendingProfile = String(raw, Charsets.UTF_8)
+                        pendingProfileOffset = raw.size
+                        profileChunkCount = if (raw.isEmpty()) 0 else 1
                         onLog(context.getString(R.string.ble_profile_received, raw.size))
                     } else {
                         onLog(context.getString(R.string.ble_profile_read_failed, status))
@@ -430,8 +494,14 @@ class BleScanner(
                             }
                             pendingProfileBytes.write(raw)
                             pendingProfileOffset += raw.size
+                            profileChunkCount++
                             onProfileProgress?.invoke(pendingProfileOffset)
                             if (pendingProfileOffset >= nextProfileProgressLog) {
+                                Log.d(
+                                    TAG,
+                                    "profile_read state=progress mode=$profileReadMode " +
+                                        "bytes=$pendingProfileOffset chunks=$profileChunkCount",
+                                )
                                 onLog(context.getString(R.string.ble_profile_progress, pendingProfileOffset))
                                 nextProfileProgressLog += PROFILE_PROGRESS_STEP
                             }
@@ -440,6 +510,11 @@ class BleScanner(
                             writeProfileChunkOffset(g, pendingProfileOffset)
                         } else {
                             pendingProfile = String(pendingProfileBytes.toByteArray(), Charsets.UTF_8)
+                            Log.i(
+                                TAG,
+                                "profile_read state=payload_complete mode=$profileReadMode " +
+                                    "bytes=$pendingProfileOffset chunks=$profileChunkCount",
+                            )
                             onLog(
                                 context.getString(
                                     R.string.ble_profile_with_avatar_received,
@@ -449,6 +524,7 @@ class BleScanner(
                             if (profileOnly) { finishProfileOnly(pendingProfile); g.disconnect() } else readHostKey(g)
                         }
                     } else {
+                        Log.w(TAG, "profile_read state=chunk_failed mode=$profileReadMode status=$status")
                         onLog(context.getString(R.string.ble_profile_chunk_failed, status))
                         if (profileOnly) { finishProfileOnly(pendingProfile); g.disconnect() } else readHostKey(g)
                     }
@@ -715,6 +791,7 @@ class BleScanner(
     }
 
     companion object {
+        private const val TAG = "LocalConnect.BLE"
         private const val PROFILE_PROGRESS_STEP = 4 * 1024
         private const val PROFILE_ONLY_TIMEOUT_MS = 12_000L
         private const val HOST_REQUEST_TIMEOUT_MS = 10_000L

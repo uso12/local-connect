@@ -282,8 +282,8 @@ data class UserProfile(
     /**
      * 加入前经 BLE 传输的资料预览。
      * 硬约束：ATT 协议规定单个 GATT 特征值最大 512 字节（Android 底层强制），
-     * 所以这里只放截短文字、低清 JPEG 预览和极短语音；完整资料和可播放媒体
-     * 在入群后经 Wi-Fi 聊天协议分块交换。
+     * 所以这里只放截短文字、头像和至多一张低清 JPEG 预览。视频在这里也只放封面；
+     * prompt 语音、完整照片和可播放视频都在入群后经 Wi-Fi 聊天协议分块交换。
      */
     fun toPreviewJson(): String = JSONObject().apply {
         put("name", name.take(16))
@@ -297,16 +297,11 @@ data class UserProfile(
         put("faith", faith)
         put("lookingFor", lookingFor)
         if (prompts.isNotEmpty()) {
-            var includedAudio = false
             put("prompts", JSONArray().apply {
                 prompts.take(PREVIEW_MAX_PROMPTS).forEach {
                     put(JSONObject().apply {
                         put("key", it.key)
                         put("answer", it.answer.take(32))
-                        if (!includedAudio && canIncludePreviewAudio(it.audioB64)) {
-                            put("audio", it.audioB64)
-                            includedAudio = true
-                        }
                     })
                 }
             })
@@ -319,7 +314,7 @@ data class UserProfile(
                 previewMedia.take(PREVIEW_MAX_MEDIA).forEach { item ->
                     put(JSONObject().apply {
                         put("kind", item.kind)
-                        // The thumbnail is already small; downscale further for the BLE/preview budget.
+                        // A video contributes only this JPEG cover, never its playable bytes.
                         put("thumb", previewImageB64(item.thumbB64))
                         put("label", item.label)
                     })
@@ -401,9 +396,6 @@ data class UserProfile(
         }
     }
 
-    private fun canIncludePreviewAudio(audioB64: String): Boolean =
-        audioB64.isNotBlank() && audioB64.length <= PREVIEW_AUDIO_MAX_BASE64_CHARS
-
     companion object {
         fun fromJson(json: String): UserProfile = try {
             val o = JSONObject(json)
@@ -465,10 +457,8 @@ data class UserProfile(
         const val MAX_PROMPTS = 10
         const val MAX_MEDIA = 6
         private const val PREVIEW_MAX_PROMPTS = 3
-        private const val PREVIEW_MEDIA_MAX_SIDE = 220
-        private const val PREVIEW_MAX_MEDIA = 2
-        private const val PREVIEW_AUDIO_MAX_BYTES = 96 * 1024
-        private const val PREVIEW_AUDIO_MAX_BASE64_CHARS = PREVIEW_AUDIO_MAX_BYTES * 4 / 3 + 8
+        private const val PREVIEW_MEDIA_MAX_SIDE = 160
+        private const val PREVIEW_MAX_MEDIA = 1
     }
 }
 
