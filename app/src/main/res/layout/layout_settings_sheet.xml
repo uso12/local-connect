@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@color/black_2"
+    android:paddingBottom="20dp">
+
+    <!-- grab handle -->
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_pill_tonal" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:paddingHorizontal="20dp"
+        android:text="@string/settings_title"
+        android:textAppearance="@style/TextAppearance.LC.Title" />
+
+    <!-- Discoverable -->
+    <LinearLayout style="@style/LC.SettingRow">
+        <ImageView style="@style/LC.SettingIcon" android:src="@drawable/ic_radar" app:tint="@color/grey_1" />
+        <LinearLayout style="@style/LC.SettingText">
+            <TextView style="@style/LC.SettingTitle" android:text="@string/settings_discoverable" />
+            <TextView style="@style/LC.SettingSub" android:text="@string/settings_discoverable_sub" />
+        </LinearLayout>
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switchDiscoverable"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <View style="@style/LC.SettingDivider" />
+
+    <!-- Strict mode -->
+    <LinearLayout style="@style/LC.SettingRow">
+        <ImageView style="@style/LC.SettingIcon" android:src="@drawable/ic_shield" app:tint="@color/grey_1" />
+        <LinearLayout style="@style/LC.SettingText">
+            <TextView style="@style/LC.SettingTitle" android:text="@string/settings_strict" />
+            <TextView style="@style/LC.SettingSub" android:text="@string/settings_strict_sub" />
+        </LinearLayout>
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switchStrict"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <View style="@style/LC.SettingDivider" />
+
+    <!-- Language -->
+    <LinearLayout android:id="@+id/rowLanguage" style="@style/LC.SettingRow"
+        android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+        <ImageView style="@style/LC.SettingIcon" android:src="@drawable/ic_languages" app:tint="@color/grey_1" />
+        <LinearLayout style="@style/LC.SettingText">
+            <TextView style="@style/LC.SettingTitle" android:text="@string/settings_language" />
+            <TextView android:id="@+id/textLanguageValue" style="@style/LC.SettingSub" />
+        </LinearLayout>
+        <ImageView style="@style/LC.SettingChevron" android:src="@drawable/ic_chevron_right" app:tint="@color/grey_3" />
+    </LinearLayout>
+
+    <View style="@style/LC.SettingDivider" />
+
+    <!-- Diagnostics (DEV entrance — always kept) -->
+    <LinearLayout android:id="@+id/rowDiagnostics" style="@style/LC.SettingRow"
+        android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+        <ImageView style="@style/LC.SettingIcon" android:src="@drawable/ic_wrench" app:tint="@color/grey_1" />
+        <LinearLayout style="@style/LC.SettingText">
+            <TextView style="@style/LC.SettingTitle" android:text="@string/settings_diagnostics" />
+            <TextView style="@style/LC.SettingSub" android:text="@string/settings_diagnostics_sub" />
+        </LinearLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_dev_chip"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="3dp"
+            android:text="@string/settings_dev"
+            android:textColor="@color/status_warning"
+            android:textSize="10sp"
+            android:fontFamily="monospace"
+            android:textStyle="bold" />
+        <ImageView style="@style/LC.SettingChevron" android:src="@drawable/ic_chevron_right" app:tint="@color/grey_3" />
+    </LinearLayout>
+</LinearLayout>

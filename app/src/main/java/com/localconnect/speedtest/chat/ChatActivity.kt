@@ -48,11 +48,18 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     private lateinit var myProfile: UserProfile
     private var session: ChatSession? = null
     private var peerIp: String? = null
+    private var peerProfile: UserProfile? = null
     private var audioCall: RealtimeAudioCall? = null
     private var videoCall: RealtimeVideoCall? = null
     private var inAudioCall = false
     private var inVideoCall = false
+    private var videoUsesAudio = false
     private var isHostMode = false
+    private var chatPort = ChatProtocol.PORT
+    private var audioPort = ChatProtocol.CALL_MEDIA_PORT
+    private var videoPort = ChatProtocol.VIDEO_MEDIA_PORT
+    private var lastAudioStatus = ""
+    private var lastVideoStatus = ""
 
     private val messages = mutableListOf<ChatMessage>()
     private val moderator: ContentModerator = KeywordModerator
@@ -62,6 +69,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     private var recordStartMs = 0L
     private var recordMaxAmplitude = 0
     private var player: MediaPlayer? = null
+    private lateinit var sessionCacheDir: File
 
     private val ampHandler = Handler(Looper.getMainLooper())
     private val ampPoll = object : Runnable {
@@ -89,11 +97,14 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
                 toast(getString(R.string.chat_not_connected_image))
                 return@registerForActivityResult
             }
-            val file = File(cacheDir, "image-out-${System.currentTimeMillis()}.jpg")
+            val file = sessionFile("image-out", ".jpg")
             val ok = runCatching {
-                val bmp = contentResolver.openInputStream(uri)!!.use {
+                val raw = contentResolver.openInputStream(uri)!!.use {
                     android.graphics.BitmapFactory.decodeStream(it)
                 } ?: return@runCatching false
+                // Bake the EXIF orientation into pixels before re-encoding — camera portraits
+                // otherwise arrive sideways on the peer (JPEG re-encode drops the EXIF tag).
+                val bmp = orientPickedBitmap(uri, raw)
                 val scale = 1280f / maxOf(bmp.width, bmp.height, 1)
                 val out = if (scale < 1f) {
                     android.graphics.Bitmap.createScaledBitmap(
@@ -115,10 +126,31 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             ))
         }
 
+    private fun orientPickedBitmap(uri: android.net.Uri, bitmap: android.graphics.Bitmap): android.graphics.Bitmap {
+        val orientation = runCatching {
+            contentResolver.openInputStream(uri)?.use {
+                android.media.ExifInterface(it).getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL,
+                )
+            }
+        }.getOrNull() ?: android.media.ExifInterface.ORIENTATION_NORMAL
+        val degrees = when (orientation) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        return if (degrees == 0f) bitmap else android.graphics.Bitmap.createBitmap(
+            bitmap, 0, 0, bitmap.width, bitmap.height,
+            android.graphics.Matrix().apply { postRotate(degrees) }, true,
+        )
+    }
+
     private val videoCaptureLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val uri = result.data?.data ?: return@registerForActivityResult
-            val file = File(cacheDir, "video-out-${System.currentTimeMillis()}.mp4")
+            val file = sessionFile("video-out", ".mp4")
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
                     file.outputStream().use { input.copyTo(it) }
@@ -173,6 +205,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        sessionCacheDir = File(cacheDir, "chat-session-${System.currentTimeMillis()}").apply { mkdirs() }
 
         myProfile = ProfileStore.load(this)
         if (!myProfile.isComplete()) {
@@ -186,10 +219,11 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         binding.listMessages.adapter = adapter
 
         binding.buttonSend.setOnClickListener { sendText() }
-        binding.buttonVideo.setOnClickListener { captureVideo() }
+        binding.buttonVideo.setOnClickListener { chooseVideoSource() }
         binding.buttonImage.setOnClickListener { pickImage() }
         binding.buttonAudioCall.setOnClickListener { toggleAudioCall() }
         binding.buttonVideoCall.setOnClickListener { toggleVideoCall() }
+        binding.cardPeerProfile.setOnClickListener { showPeerProfileDetails() }
         binding.switchStrictMode.setOnCheckedChangeListener { _, checked ->
             KeywordModerator.strictMode = checked
             addMessage(systemMessage(getString(if (checked) R.string.chat_strict_on else R.string.chat_strict_off)))
@@ -207,8 +241,11 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         val isHost = intent.getStringExtra(EXTRA_MODE) == "host"
         isHostMode = isHost
         val hostIp = intent.getStringExtra(EXTRA_HOST_IP)
+        chatPort = intent.getIntExtra(EXTRA_CHAT_PORT, ChatProtocol.PORT)
+        audioPort = intent.getIntExtra(EXTRA_AUDIO_PORT, ChatProtocol.CALL_MEDIA_PORT)
+        videoPort = intent.getIntExtra(EXTRA_VIDEO_PORT, ChatProtocol.VIDEO_MEDIA_PORT)
         peerIp = hostIp
-        session = ChatSession(this, isHost, hostIp, cacheDir, this).also { it.start() }
+        session = ChatSession(this, isHost, hostIp, chatPort, sessionCacheDir, this).also { it.start() }
     }
 
     override fun onDestroy() {
@@ -216,7 +253,9 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         endVideoCall(sendBye = true)
         session?.stop()
         runCatching { recorder?.release() }
-        runCatching { player?.release() }
+        stopVoice()
+        runCatching { sessionCacheDir.deleteRecursively() }
+        ProfileCard.cleanupCache(this)
         super.onDestroy()
     }
 
@@ -258,6 +297,49 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             return
         }
         imagePicker.launch("image/*")
+    }
+
+    /** Gallery videos were simply never wired up — camera capture was the only path. */
+    private val galleryVideoPicker =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            if (session?.isConnected() != true) {
+                toast(getString(R.string.chat_need_connected_video))
+                return@registerForActivityResult
+            }
+            val file = sessionFile("video-out", ".mp4")
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+            } catch (e: Exception) {
+                toast(getString(R.string.chat_read_video_failed, e.message ?: e.javaClass.simpleName))
+                return@registerForActivityResult
+            }
+            if (file.length() > MAX_GALLERY_VIDEO_BYTES) {
+                file.delete()
+                toast(getString(R.string.chat_video_too_large, MAX_GALLERY_VIDEO_BYTES / 1024 / 1024))
+                return@registerForActivityResult
+            }
+            sendVideoFile(file)
+        }
+
+    private fun chooseVideoSource() {
+        if (session?.isConnected() != true) {
+            toast(getString(R.string.chat_need_connected_video))
+            return
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setItems(
+                arrayOf(
+                    getString(R.string.chat_video_source_camera),
+                    getString(R.string.chat_video_source_gallery),
+                ),
+            ) { _, which ->
+                if (which == 0) captureVideo() else galleryVideoPicker.launch("video/*")
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun captureVideo() {
@@ -337,9 +419,10 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
 
     private fun startAudioCall(ip: String): Boolean {
         if (audioCall?.isRunning() == true) return true
-        val call = RealtimeAudioCall(this, ip) { msg ->
+        val call = RealtimeAudioCall(this, isHostMode, ip, audioPort) { msg ->
             runOnUiThread {
-                binding.textChatStatus.text = msg
+                lastAudioStatus = msg
+                refreshCallStatus()
                 binding.buttonAudioCall.text =
                     getString(if (inAudioCall) R.string.chat_end_audio else R.string.chat_audio_call)
             }
@@ -357,13 +440,23 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
 
     private fun endAudioCall(sendBye: Boolean) {
         val wasRunning = audioCall?.isRunning() == true || inAudioCall
-        if (sendBye && wasRunning) session?.sendCallSignal(ChatProtocol.CALL_BYE)
+        if (sendBye && wasRunning && !videoUsesAudio) {
+            session?.sendCallSignal(ChatProtocol.CALL_BYE_AUDIO)
+        }
+        stopAudioTransport(showEndedMessage = wasRunning && !videoUsesAudio)
+    }
+
+    private fun stopAudioTransport(showEndedMessage: Boolean) {
+        val wasRunning = audioCall?.isRunning() == true || inAudioCall
         audioCall?.stop()
         audioCall = null
         inAudioCall = false
+        videoUsesAudio = false
+        lastAudioStatus = ""
+        refreshCallStatus(getString(R.string.chat_connected))
         binding.buttonAudioCall.text = getString(R.string.chat_audio_call)
-        binding.buttonVideoCall.isEnabled = true
-        if (wasRunning) addMessage(systemMessage(getString(R.string.chat_audio_ended)))
+        binding.buttonVideoCall.isEnabled = !inVideoCall
+        if (wasRunning && showEndedMessage) addMessage(systemMessage(getString(R.string.chat_audio_ended)))
     }
 
     private fun acceptVideoCall() {
@@ -389,12 +482,14 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             lifecycleOwner = this,
             isHost = isHostMode,
             peerIp = ip,
+            mediaPort = videoPort,
             localView = binding.imageLocalVideo,
             remoteView = binding.imageRemoteVideo,
             panel = binding.videoCallPanel,
             onState = { msg ->
                 runOnUiThread {
-                    binding.textChatStatus.text = msg
+                    lastVideoStatus = msg
+                    refreshCallStatus()
                     binding.buttonVideoCall.text =
                         getString(if (inVideoCall) R.string.chat_end_video else R.string.chat_video_call)
                 }
@@ -406,20 +501,56 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             inVideoCall = true
             binding.buttonVideoCall.text = getString(R.string.chat_end_video)
             binding.buttonAudioCall.isEnabled = false
+            startVideoAudio(ip)
             addMessage(systemMessage(getString(R.string.chat_video_started)))
         }
         return ok
     }
 
+    private fun startVideoAudio(ip: String) {
+        if (audioCall?.isRunning() == true) {
+            videoUsesAudio = true
+            return
+        }
+        val call = RealtimeAudioCall(this, isHostMode, ip, audioPort) { msg ->
+            runOnUiThread {
+                lastAudioStatus = msg
+                refreshCallStatus()
+            }
+        }
+        if (call.start()) {
+            audioCall = call
+            inAudioCall = true
+            videoUsesAudio = true
+            binding.buttonAudioCall.text = getString(R.string.chat_end_audio)
+            binding.buttonAudioCall.isEnabled = false
+        }
+    }
+
     private fun endVideoCall(sendBye: Boolean) {
         val wasRunning = videoCall?.isRunning() == true || inVideoCall
-        if (sendBye && wasRunning) session?.sendCallSignal(ChatProtocol.CALL_BYE)
+        if (sendBye && wasRunning) session?.sendCallSignal(ChatProtocol.CALL_BYE_VIDEO)
         videoCall?.stop()
         videoCall = null
         inVideoCall = false
+        if (videoUsesAudio) stopAudioTransport(showEndedMessage = false)
+        lastVideoStatus = ""
+        refreshCallStatus(getString(R.string.chat_connected))
         binding.buttonVideoCall.text = getString(R.string.chat_video_call)
         binding.buttonAudioCall.isEnabled = true
         if (wasRunning) addMessage(systemMessage(getString(R.string.chat_video_ended)))
+    }
+
+    private fun refreshCallStatus(fallback: String? = null) {
+        val lines = listOfNotNull(
+            lastVideoStatus.takeIf { inVideoCall && it.isNotBlank() },
+            lastAudioStatus.takeIf { inAudioCall && it.isNotBlank() },
+        )
+        if (lines.isNotEmpty()) {
+            binding.textChatStatus.text = lines.joinToString("\n")
+        } else if (fallback != null) {
+            binding.textChatStatus.text = fallback
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -439,7 +570,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        val file = File(cacheDir, "voice-out-${System.currentTimeMillis()}.m4a")
+        val file = sessionFile("voice-out", ".m4a")
         try {
             @Suppress("DEPRECATION")
             val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -464,6 +595,13 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             toast(getString(R.string.chat_record_failed, e.message ?: e.javaClass.simpleName))
             recorder = null
         }
+    }
+
+    private fun sessionFile(prefix: String, ext: String): File {
+        if (!::sessionCacheDir.isInitialized) {
+            sessionCacheDir = File(cacheDir, "chat-session-${System.currentTimeMillis()}").apply { mkdirs() }
+        }
+        return File(sessionCacheDir, "$prefix-${System.currentTimeMillis()}$ext")
     }
 
     private fun stopRecording(send: Boolean) {
@@ -518,52 +656,101 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
                 showImageFullScreen(file)
             }
 
-            ChatProtocol.TYPE_VOICE -> {
-                runCatching { player?.release() }
-                player = MediaPlayer().apply {
-                    setDataSource(file.absolutePath)
-                    prepare()
-                    start()
-                }
-            }
+            ChatProtocol.TYPE_VOICE -> toggleVoice(msg)
 
-            ChatProtocol.TYPE_VIDEO -> {
-                val dialog = Dialog(this)
-                val video = VideoView(this)
-                dialog.setContentView(
-                    video,
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        (resources.displayMetrics.heightPixels * 0.6).toInt(),
-                    ),
-                )
-                video.setVideoPath(file.absolutePath)
-                video.setOnCompletionListener { dialog.dismiss() }
-                dialog.setOnDismissListener { video.stopPlayback() }
-                dialog.show()
-                video.start()
-            }
+            ChatProtocol.TYPE_VIDEO -> playVideoFile(file)
         }
     }
 
+    // ---------- 语音播放（波形进度）----------
+
+    private var voicePlayingIndex = -1
+    private val voiceTick = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            val idx = voicePlayingIndex
+            if (idx < 0) return
+            val dur = p.duration.coerceAtLeast(1)
+            adapter.setVoiceState(idx, (p.currentPosition.toFloat() / dur).coerceIn(0f, 1f), true)
+            ampHandler.postDelayed(this, 60)
+        }
+    }
+
+    /**
+     * Tap to play; tap while playing to PAUSE (progress stays put); tap again to resume. On
+     * completion the waveform stays at 100% and the next tap replays. (Ported from back.)
+     */
+    private fun toggleVoice(msg: ChatMessage) {
+        val file = msg.file ?: return
+        val idx = messages.indexOf(msg)
+        val current = player
+        if (voicePlayingIndex == idx && current != null) {
+            val progress = current.currentPosition.toFloat() / current.duration.coerceAtLeast(1)
+            if (current.isPlaying) {
+                current.pause()
+                ampHandler.removeCallbacks(voiceTick)
+                adapter.setVoiceState(idx, progress, false)
+            } else {
+                current.start()
+                ampHandler.post(voiceTick)
+                adapter.setVoiceState(idx, progress, true)
+            }
+            return
+        }
+        stopVoice()
+        voicePlayingIndex = idx
+        player = MediaPlayer().apply {
+            setDataSource(file.absolutePath)
+            setOnCompletionListener {
+                ampHandler.removeCallbacks(voiceTick)
+                voicePlayingIndex = -1
+                runCatching { it.release() }
+                player = null
+                adapter.setVoiceState(idx, 1f, false)   // rest at 100%, replayable
+            }
+            prepare()
+            start()
+        }
+        adapter.setVoiceState(idx, 0f, true)
+        ampHandler.post(voiceTick)
+    }
+
+    private fun stopVoice() {
+        ampHandler.removeCallbacks(voiceTick)
+        val idx = voicePlayingIndex
+        voicePlayingIndex = -1
+        runCatching { player?.release() }
+        player = null
+        if (idx >= 0) adapter.setVoiceState(-1, 0f, false)
+    }
+
+    private fun playVideoFile(file: File) {
+        if (!file.exists() || file.length() == 0L) {
+            toast(getString(R.string.chat_video_unavailable))
+            return
+        }
+        // Shared fullscreen player: centered controls, no auto-close on completion (rewind+pause
+        // instead, so 1-2s clips can still be scrubbed), ✕ to close, system-player fallback.
+        ProfileCard.playVideoFile(this, file)
+    }
+
     private fun showImageFullScreen(file: File) {
-        val dialog = Dialog(this)
-        val image = ImageView(this).apply {
-            adjustViewBounds = true
-            // 全屏查看时按需采样，避免大图 OOM
-            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
-            setImageBitmap(
-                runCatching {
-                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
-                }.getOrNull()
-            )
-            setOnClickListener { dialog.dismiss() }
+        // Full-screen black viewer that preserves the photo's aspect ratio (fit-center) and supports
+        // pinch / double-tap zoom. The old version stretched portrait photos (MATCH_PARENT width +
+        // WRAP_CONTENT height + adjustViewBounds), which is what looked like a wrong zoom ratio.
+        val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val viewer = com.localconnect.speedtest.ui.ZoomableImageView(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            // Sample to the actual screen size (not a blind /2) + EXIF-correct the orientation.
+            val target = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+            setImageBitmap(com.localconnect.speedtest.util.Images.decodeSampled(file.absolutePath, target))
+            onSingleTap = { dialog.dismiss() }
         }
         dialog.setContentView(
-            image,
+            viewer,
             ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
         dialog.show()
@@ -572,7 +759,12 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     // ---------- ChatSession.Listener（后台线程回调） ----------
 
     override fun onState(msg: String) {
-        runOnUiThread { binding.textChatStatus.text = msg }
+        runOnUiThread {
+            // During a live call the status line belongs to the call stats (refreshCallStatus);
+            // don't let background session chatter (profile sync, "waiting for peer") flicker over it.
+            if (inVideoCall || inAudioCall) return@runOnUiThread
+            binding.textChatStatus.text = msg
+        }
     }
 
     override fun onConnected() {
@@ -585,23 +777,78 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
 
     override fun onProfile(profile: UserProfile) {
         runOnUiThread {
-            val avatar = profile.avatarBitmap()
-            if (avatar != null) {
-                binding.imagePeerAvatar.setImageBitmap(avatar)
-                binding.imagePeerAvatar.visibility = View.VISIBLE
-                binding.textPeerEmoji.visibility = View.GONE
-            } else {
-                binding.imagePeerAvatar.visibility = View.GONE
-                binding.textPeerEmoji.visibility = View.VISIBLE
+            // Reconnects re-send the shell (all localPath blank) while the FILE_CHUNK dedup path
+            // won't re-deliver already-received media — merge previously resolved paths back in,
+            // otherwise photos revert to blurry thumbnails after every reconnect.
+            var merged = profile
+            peerProfile?.allMedia()?.filter { it.localPath.isNotBlank() }?.forEach { m ->
+                merged = merged.withMediaPath(m.mediaId, m.localPath)
             }
-            binding.textPeerEmoji.text = profile.emoji
-            binding.textPeerName.text =
-                if (profile.age > 0) "${profile.name} · ${profile.age}" else profile.name
-            binding.textPeerMeta.text = listOf(localizedGender(profile.gender), profile.interests)
-                .filter { it.isNotBlank() }.joinToString(" · ")
-            binding.textPeerBio.text = profile.cardSummary(this, maxPrompts = 1)
-            binding.textChatStatus.text = getString(R.string.chat_connected)
+            peerProfile = merged
+            renderPeerProfile()
+            if (!inVideoCall && !inAudioCall) {
+                binding.textChatStatus.text = getString(R.string.chat_connected)
+            }
         }
+    }
+
+    override fun onProfileMedia(mediaId: String, file: File) {
+        // A full photo/video file finished streaming — patch the peer profile's media slot with
+        // its local path so the card upgrades from the inline thumbnail to full-res / playable.
+        runOnUiThread {
+            peerProfile = peerProfile?.withMediaPath(mediaId, file.absolutePath) ?: return@runOnUiThread
+            renderPeerProfile()
+        }
+    }
+
+    private fun renderPeerProfile() {
+        val profile = peerProfile ?: return
+        val avatar = profile.avatarBitmap() ?: profile.orderedBlocks()
+            .mapNotNull { it.media?.let(::peerMediaBitmap) }
+            .firstOrNull()
+        if (avatar != null) {
+            binding.imagePeerAvatar.setImageBitmap(avatar)
+            binding.imagePeerAvatar.visibility = View.VISIBLE
+            binding.textPeerEmoji.visibility = View.GONE
+        } else {
+            binding.imagePeerAvatar.visibility = View.VISIBLE
+            binding.imagePeerAvatar.setImageDrawable(null)
+            binding.textPeerEmoji.visibility = View.GONE
+        }
+        binding.textPeerName.text =
+            if (profile.age > 0) "${profile.name} · ${profile.age}" else profile.name
+        binding.textPeerMeta.text = listOf(localizedGender(profile.gender), profile.interests)
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        binding.textPeerBio.text = profile.cardSummary(this, maxPrompts = 1)
+    }
+
+    /** Full photo file if it arrived (sampled to display size), else the inline thumbnail. */
+    private fun peerMediaBitmap(m: com.localconnect.speedtest.model.ProfileMedia): android.graphics.Bitmap? {
+        if (m.kind == com.localconnect.speedtest.model.ProfileMedia.KIND_PHOTO && m.localPath.isNotBlank()) {
+            val f = File(m.localPath)
+            if (f.exists() && f.length() > 0) {
+                ProfileCard.decodeSampledFile(f, 512)?.let { return it }
+            }
+        }
+        return decodeProfileBitmap(m.thumbB64)
+    }
+
+    private fun showPeerProfileDetails() {
+        val profile = peerProfile ?: run {
+            toast(getString(R.string.chat_connected_wait_profile))
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setView(ProfileCard.build(this, profile, null))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    private fun decodeProfileBitmap(b64: String): android.graphics.Bitmap? = try {
+        val bytes = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } catch (_: Exception) {
+        null
     }
 
     override fun onText(text: String) {
@@ -666,8 +913,8 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
 
     override fun onImage(file: File) {
         // 收到的图片先过端侧审查再渲染：命中即打码，点击才显示原图。
-        // 当前 KeywordModerator.analyzeImage 恒返回 OK（占位）；接入端侧 NSFW
-        // 模型后（M4 步骤 2），涉黄/暴力图片会自动打码，无需改这里的管线。
+        // 当前 KeywordModerator.analyzeImage 是肤色占比启发式；换成真实端侧
+        // NSFW 模型（M4 步骤 2b）后这里的管线无需改动。
         lifecycleScope.launch {
             val verdict = withContext(Dispatchers.IO) { moderator.analyzeImage(file.readBytes()) }
             val blurred = verdict != ContentModerator.Verdict.OK
@@ -730,6 +977,14 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
 
                 ChatProtocol.CALL_BYE -> {
                     endAudioCall(sendBye = false)
+                    endVideoCall(sendBye = false)
+                }
+
+                ChatProtocol.CALL_BYE_AUDIO -> {
+                    endAudioCall(sendBye = false)
+                }
+
+                ChatProtocol.CALL_BYE_VIDEO -> {
                     endVideoCall(sendBye = false)
                 }
             }
@@ -798,8 +1053,14 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     companion object {
         const val EXTRA_MODE = "mode"
         const val EXTRA_HOST_IP = "hostIp"
+        const val EXTRA_CHAT_PORT = "chatPort"
+        const val EXTRA_AUDIO_PORT = "audioPort"
+        const val EXTRA_VIDEO_PORT = "videoPort"
 
         /** MediaRecorder.getMaxAmplitude 的静音阈值：环境噪声一般 <数百，正常说话 >3000 */
         private const val SILENCE_AMPLITUDE = 1500
+
+        /** Gallery videos aren't transcoded — cap the raw size so FILE_CHUNK stays reasonable. */
+        private const val MAX_GALLERY_VIDEO_BYTES = 64L * 1024 * 1024
     }
 }

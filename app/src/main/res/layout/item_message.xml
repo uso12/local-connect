@@ -7,17 +7,71 @@
     android:paddingHorizontal="12dp"
     android:paddingVertical="4dp">
 
-    <ImageView
-        android:id="@+id/imageBubble"
+    <!-- image / video-thumbnail bubble with an optional ▶ badge -->
+    <FrameLayout
+        android:id="@+id/mediaBubble"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginBottom="2dp"
-        android:adjustViewBounds="true"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/imageBubble"
+            android:layout_width="240dp"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
+            android:background="@drawable/bg_bubble"
+            android:contentDescription="@string/chat_image_desc"
+            android:maxHeight="320dp"
+            android:minHeight="120dp"
+            android:scaleType="fitCenter" />
+
+        <ImageView
+            android:id="@+id/videoPlayBadge"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_circle_icon"
+            android:contentDescription="@string/profile_play_video"
+            android:padding="11dp"
+            android:src="@drawable/ic_play"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- voice bubble: play/pause + waveform + duration -->
+    <LinearLayout
+        android:id="@+id/voiceBubble"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="2dp"
         android:background="@drawable/bg_bubble"
-        android:contentDescription="@string/chat_image_desc"
-        android:maxWidth="240dp"
-        android:maxHeight="300dp"
-        android:visibility="gone" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="9dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/voicePlay"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:src="@drawable/ic_play"
+            android:contentDescription="@string/chat_voice_play_desc" />
+
+        <com.localconnect.speedtest.ui.WaveformView
+            android:id="@+id/voiceWave"
+            android:layout_width="132dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="8dp" />
+
+        <TextView
+            android:id="@+id/voiceDuration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:fontFamily="monospace"
+            android:textSize="12sp" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/textBubble"

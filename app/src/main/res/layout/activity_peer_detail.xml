@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/black_1">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingBottom="96dp">
+
+        <LinearLayout
+            android:id="@+id/peerDetailContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <!-- floating back button -->
+    <ImageButton
+        android:id="@+id/buttonBack"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_margin="16dp"
+        android:background="@drawable/bg_circle_icon"
+        android:contentDescription="@string/back"
+        android:padding="9dp"
+        android:src="@drawable/ic_arrow_left"
+        app:tint="@color/white_1" />
+
+    <!-- bottom action bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@color/black_1"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="18dp">
+
+        <ImageButton
+            android:id="@+id/buttonSkip"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/bg_circle_icon"
+            android:contentDescription="@string/peer_skip"
+            android:padding="16dp"
+            android:src="@drawable/ic_x"
+            app:tint="@color/grey_1" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/buttonConnect"
+            style="@style/Widget.LC.Button.Primary"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            app:icon="@drawable/ic_heart"
+            app:iconGravity="textStart"
+            app:iconTint="@color/accent_on"
+            android:text="@string/peer_connect" />
+    </LinearLayout>
+</FrameLayout>
