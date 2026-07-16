@@ -5,6 +5,7 @@
 > **合并来源：** 2026-07-15 11:52 AM 的初步结论、11:53 AM 的旧审计回答，以及完整阅读相关 Claude/Codex sessions 后重新核实代码所得的最近审计。
 > **2026-07-16 增量更新：** 回写 [CLAUDE_AUDIT_REVIEW_AND_GROWTH.md](CLAUDE_AUDIT_REVIEW_AND_GROWTH.md) 中经 Claude 复审并由 Codex 二次确认的修正项——仓库计数口径、Profile base64 边界、20 秒 re-arm 原因、SignalChannel/ECDH 工作量口径、peerId 轮换 backlog、发布工程实际缺口；协议文档 HELLO 示例已同步修复。
 > **2026-07-16 Phase 0 执行更新：** 原始脏工作树已固定为 `backup/pre-phase0-20260716` / `e54d79d`，并在 `phase0/recoverable-baseline` 按 Pairing/Security、Profile/Media、UI、Presence、Docs/Tests 拆分；每个分类提交均独立执行 assemble/lint/unit gate。提交映射、恢复命令与 `NO-SOURCE` 说明见 [PHASE0_BASELINE.md](PHASE0_BASELINE.md)。
+> **2026-07-16 Phase 1 防御更新：** `phase1/protocol-defense` 已实现按帧类型上限、SignalChannel 有界 UTF-8 行读取、HELLO/Profile/File JSON schema 与深度/字段/字符串限制、分块 offset/total/metadata 校验，以及图片/音频 moderation 文件采样读取；新增 18 个 JVM tests。尚未经过两机矩阵，不把本更新视为 N1–N8 验收。
 > **已完成：** 相关 session 全量盘点与去重、当前代码复核、Mac 构建/Lint 刷新、文档归档；产品代码已具备 BLE presence + scan、按需 Wi‑Fi Direct、stable peerId、Radar/Profile/Chat/媒体 MVP。
 > **未完成：** 两机完整回归、稳定 BLE 状态机、请求持久化、会话身份认证与全链路加密、协议边界、自动测试/CI、样例级 Profile/Chat/Voice/Diagnostics、生产级实时音视频。
 > **已舍弃或暂停：** 旧固定 host/client 普通用户流程、预先创建 Wi‑Fi Direct 群、`startDualPresence`、name 作为身份、Profile 大媒体 base64/大 BLE、PROFILE_CHUNK、UDP 实时音视频、Tinder 单人卡片栈、当前阶段的 iOS/HarmonyOS 实施。具体起始时间见本文“已舍弃与暂停”。
@@ -40,7 +41,7 @@
 | Voice playback | 部分完成 | 暂停/继续/进度/重播已有；波形仍由文件路径 hash 生成，不是真实 amplitude |
 | Diagnostics consolidation | 未完成 | 设置仍先选择 Host/Client 两套旧控制台 |
 | Lint gate | 错误已清零，警告未清 | 旧回答的 12 errors/154 warnings 已过时；当前为 0 errors/160 warnings |
-| Automated tests/CI | 未完成 | `testDebugUnitTest` 为 NO-SOURCE，没有 unit/instrumentation tests，也没有 CI |
+| Automated tests/CI | 部分完成 | 已有 18 个 protocol/bounds/schema JVM tests；仍无 instrumentation tests 和 CI |
 | Source-control cleanup | 未完成 | 当前仍有 38 个 tracked modified 与 104 个 untracked 文件 |
 
 ## 2. 唯一真实硬件范围
@@ -118,7 +119,7 @@
 - BLE 凭据交换使用 ECDH + AES-GCM，并可派生六位 pairing code。
 - Radar 最多显示 8 个头像，稳定分布，无头像有字符 fallback。
 - 我的 Profile 支持 Vitals、最多 6 个媒体、最多 10 个 prompt、prompt 音频、媒体排序和视频画质选择。
-- Profile 大照片/视频使用文件存储 + `FILE_CHUNK(purpose=profile)`，不再把照片/视频 base64 塞入 JSON/BLE。注意：avatar（~768px）与 prompt 音频仍以 base64 内联在 Profile JSON 中，且该 JSON（数十到数百 KB）恰好经过无界 `readLine()` 的 SignalChannel——见 P0.4。
+- Profile 大照片/视频使用文件存储 + `FILE_CHUNK(purpose=profile)`，不再把照片/视频 base64 塞入 JSON/BLE。注意：avatar（~768px）与 prompt 音频仍以 base64 内联在 Profile JSON 中；Phase 1 已把承载该 JSON 的 SignalChannel 改为 4 MiB 有界 UTF-8 行读取并增加 Profile schema 校验。
 - Chat 支持文字、语音、图片、视频、Profile 同步和进程存活期间的文件续传。
 - 图片全屏查看已有采样解码、EXIF 旋转、fit-center、双击/捏合和平移。
 - 语音消息已有播放/暂停/继续/进度/重播。
@@ -151,8 +152,8 @@
 - BLE operation isolation：scan/profile/request/credential 各自 operation/generation/cancellation。
 - 等 `onServiceAdded` 成功后再 advertise，并向 UI 暴露真实 advertiser health。
 - 会话身份认证、TCP 全链路加密、replay protection 和所有 channel 的 session token。
-- HELLO/Profile/Text/Signal/Control 等按帧类型独立上限；当前通用上限 256 MB 过大。
-- SignalChannel 从无界 `readLine()` 迁移为有界版本化帧。
+- HELLO/Profile/Text/Call/Control/legacy media 已有独立上限；仍缺基于真实媒体样本的兼容阈值回归和跨实现测试向量。
+- SignalChannel 已从无界 `readLine()` 迁移为有界 UTF-8 行读取；仍是 V4 文本行协议，尚未版本化为长度前缀帧。
 - control/chat/file 优先级或分通道；当前单 sendExecutor 可让大 Profile 视频阻塞文字和挂断。
 - 进程死亡后的文件续传、pending request 和 chat/session 恢复。
 - 单元测试、协议 parser/fuzz tests、instrumentation tests、CI。
@@ -205,16 +206,16 @@
 
 ### P0.4 协议边界和内存
 
-当前 `MAX_PAYLOAD = 256 MB` 被 HELLO、PROFILE、TEXT、CONTROL 等通用使用；恶意或损坏 peer 能诱导大数组分配。图片/音频 moderation 还会 `file.readBytes()`。
+Phase 1 首批纯防御 diff 已移除通用 `MAX_PAYLOAD = 256 MB`，并消除聊天图片/音频 moderation 的 `file.readBytes()`。下列条目中前五项已在代码与 JVM tests 层完成，但仍待两机兼容回归：
 
 必须：
 
-- 为 frame type 设置独立上限。
-- SignalChannel 迁移为有界读取：`BufferedReader.readLine()` 没有最大长度参数，需实现 bounded reader 或版本化长度前缀帧并在超限时断开，同步调整发送端与异常处理——是小型防御任务，但不是单行修复。
-- 文件只允许 bounded chunk streaming。
-- Profile/Signal JSON 有 schema、深度、字段和字符串长度限制。
-- moderation 使用 sampled/streaming 输入，不整文件复制到 heap。
-- parser 对负数、溢出、乱序 offset、oversize header、未知 command 有测试。
+- [x] 为 frame type 设置独立上限，收发两端在分配前校验。
+- [x] SignalChannel 使用 bounded UTF-8 reader，超限、畸形 UTF-8、NUL 和未知 command 断开。
+- [x] `FILE_CHUNK` 限制 8 KiB header + 64 KiB data，并校验 total/offset/metadata。
+- [x] HELLO/Profile/File/Signal JSON 有 schema、深度、字段、数组和字符串长度限制。
+- [x] moderation 使用 sampled/file-streaming 输入，不整文件复制到 heap。
+- [x] JVM tests 覆盖负数、整数溢出边界、oversize header、未知 command、非法 offset/depth/字段；仍缺 socket fuzz、乱序分块集成测试和 instrumentation。
 
 ### P0.5 两机矩阵
 
@@ -329,7 +330,7 @@ Owner Profile 编辑页保留 Vitals/双列媒体/Prompt，但 grid 宽度应按
 - ScanCoordinator、advertiser health、operation isolation。
 - 持久 request/notification queue。
 - transcript-bound pairing、session authentication/encryption。
-- per-frame bounds、bounded SignalChannel、control priority。
+- per-frame bounds 与 bounded SignalChannel 已完成首批代码/单测；下一步是 control priority 与两机兼容回归。
 
 完成定义：两机交换角色跑完 N1–N8；重复 5 次无 clone、双等待、错误 peer 或不可取消 loading。
 

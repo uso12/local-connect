@@ -873,7 +873,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
 
     override fun onVoice(file: File, durationMs: Int) {
         lifecycleScope.launch {
-            val verdict = withContext(Dispatchers.IO) { moderator.analyzeAudio(file.readBytes()) }
+            val verdict = withContext(Dispatchers.IO) { moderator.analyzeAudio(file) }
             if (verdict == ContentModerator.Verdict.BLOCK) {
                 addMessage(systemMessage(getString(R.string.chat_blocked_audio)))
                 return@launch
@@ -916,7 +916,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         // 当前 KeywordModerator.analyzeImage 是肤色占比启发式；换成真实端侧
         // NSFW 模型（M4 步骤 2b）后这里的管线无需改动。
         lifecycleScope.launch {
-            val verdict = withContext(Dispatchers.IO) { moderator.analyzeImage(file.readBytes()) }
+            val verdict = withContext(Dispatchers.IO) { moderator.analyzeImage(file) }
             val blurred = verdict != ContentModerator.Verdict.OK
             addMessage(ChatMessage(
                 ChatMessage.DIR_IN, ChatProtocol.TYPE_IMAGE, "", file, 0, now(), blurred = blurred,
@@ -1014,7 +1014,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
                     ?: continue
                 val baos = ByteArrayOutputStream()
                 bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, baos)
-                val verdict = moderator.analyzeImage(baos.toByteArray())
+                val verdict = moderator.analyzeImageSample(baos.toByteArray())
                 if (verdict == ContentModerator.Verdict.BLOCK) return ContentModerator.Verdict.BLOCK
                 if (verdict == ContentModerator.Verdict.SUSPICIOUS) worst = verdict
             }

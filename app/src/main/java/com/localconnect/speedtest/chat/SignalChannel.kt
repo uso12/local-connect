@@ -2,8 +2,11 @@ package com.localconnect.speedtest.chat
 
 import android.content.Context
 import com.localconnect.speedtest.R
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import com.localconnect.speedtest.model.ProfileJsonValidator
+import com.localconnect.speedtest.net.BoundedLineReader
+import com.localconnect.speedtest.net.JsonSafety
+import java.io.BufferedInputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -92,6 +95,11 @@ class SignalChannel(
     private fun writeLine(line: String): Boolean {
         val o = out ?: return false
         return try {
+            require('\n' !in line && '\r' !in line && '\u0000' !in line) { "invalid signal line" }
+            require(JsonSafety.utf8Length(line) <= MAX_SIGNAL_LINE_BYTES) { "signal line too large" }
+            if (line.startsWith(MSG_PROFILE)) {
+                ProfileJsonValidator.requireValid(line.removePrefix(MSG_PROFILE))
+            }
             synchronized(writeLock) {
                 o.write((line + "\n").toByteArray(Charsets.UTF_8))
                 o.flush()
@@ -167,16 +175,30 @@ class SignalChannel(
             if (pendingEnter && writeLine(MSG_ENTER)) pendingEnter = false
             writeLine(MSG_PROFILE + profileProvider())
 
-            val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+            val input = BufferedInputStream(s.getInputStream())
             while (running) {
-                val line = reader.readLine() ?: break
+                val line = try {
+                    BoundedLineReader.readUtf8Line(input, MAX_SIGNAL_LINE_BYTES)
+                } catch (e: IOException) {
+                    throw SignalFrameException(e.message ?: "invalid UTF-8 line")
+                } ?: break
                 when {
                     line == MSG_ENTER -> listener.onPeerEnteredChat()
                     line == MSG_LEAVE -> listener.onPeerLeftChat()
-                    line.startsWith(MSG_PROFILE) ->
-                        listener.onPeerProfile(line.removePrefix(MSG_PROFILE))
+                    line.startsWith(MSG_PROFILE) -> {
+                        val profile = line.removePrefix(MSG_PROFILE)
+                        try {
+                            ProfileJsonValidator.requireValid(profile)
+                        } catch (e: IllegalArgumentException) {
+                            throw SignalFrameException(e.message ?: "invalid profile JSON")
+                        }
+                        listener.onPeerProfile(profile)
+                    }
+                    else -> throw SignalFrameException("unknown signal command")
                 }
             }
+        } catch (e: SignalFrameException) {
+            if (running) listener.onLog(context.getString(R.string.signal_frame_rejected, e.message ?: "invalid"))
         } catch (_: Exception) {
         } finally {
             out = null
@@ -190,7 +212,10 @@ class SignalChannel(
         private const val MSG_ENTER = "ENTER_CHAT"
         private const val MSG_LEAVE = "LEAVE_CHAT"
         private const val MSG_PROFILE = "PROFILE|"
+        private const val MAX_SIGNAL_LINE_BYTES = ChatProtocol.MAX_PROFILE_PAYLOAD + 8
     }
+
+    private class SignalFrameException(message: String) : IOException(message)
 
     private fun candidatePorts(): List<Int> =
         if (port == PORT) listOf(PORT) else listOf(port, PORT)

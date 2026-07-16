@@ -1,5 +1,7 @@
 package com.localconnect.speedtest.moderation
 
+import java.io.File
+
 /**
  * 预留接口：未来接入端侧 AI 内容审查（防骚扰）。
  *
@@ -17,13 +19,19 @@ interface ContentModerator {
 
     suspend fun analyzeText(text: String): Verdict
 
-    suspend fun analyzeImage(bytes: ByteArray): Verdict
+    /** Implementations must sample/decode from the file without copying the whole file to heap. */
+    suspend fun analyzeImage(file: File): Verdict
 
-    suspend fun analyzeAudio(bytes: ByteArray): Verdict
+    /** For already-sampled video frames; callers must not pass an original media file here. */
+    suspend fun analyzeImageSample(bytes: ByteArray): Verdict
+
+    /** Implementations inspect a bounded header/stream and must not call File.readBytes(). */
+    suspend fun analyzeAudio(file: File): Verdict
 }
 
 object NoopModerator : ContentModerator {
     override suspend fun analyzeText(text: String) = ContentModerator.Verdict.OK
-    override suspend fun analyzeImage(bytes: ByteArray) = ContentModerator.Verdict.OK
-    override suspend fun analyzeAudio(bytes: ByteArray) = ContentModerator.Verdict.OK
+    override suspend fun analyzeImage(file: File) = ContentModerator.Verdict.OK
+    override suspend fun analyzeImageSample(bytes: ByteArray) = ContentModerator.Verdict.OK
+    override suspend fun analyzeAudio(file: File) = ContentModerator.Verdict.OK
 }

@@ -17,6 +17,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import com.localconnect.speedtest.R
+import com.localconnect.speedtest.chat.ChatProtocol
+import com.localconnect.speedtest.model.ProfileJsonValidator
 import com.localconnect.speedtest.transport.SessionPorts
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -262,7 +264,7 @@ class BleScanner(
         clearWatchdog()
         val cb = onProfileOnly
         onProfileOnly = null
-        cb?.invoke(profile)
+        cb?.invoke(validatedProfileOrNull(profile))
     }
 
     private fun finishHostRequest(ok: Boolean) {
@@ -309,7 +311,19 @@ class BleScanner(
     private fun finish(ssid: String?, pass: String?, ip: String?, ports: SessionPorts = SessionPorts()) {
         if (finished) return
         finished = true
-        onInfo?.invoke(HostInfo(pendingProfile, ssid, pass, ip, ports, pendingPairingCode))
+        onInfo?.invoke(
+            HostInfo(validatedProfileOrNull(pendingProfile), ssid, pass, ip, ports, pendingPairingCode),
+        )
+    }
+
+    private fun validatedProfileOrNull(profile: String?): String? {
+        if (profile == null) return null
+        return runCatching {
+            ProfileJsonValidator.requireValid(profile)
+            profile
+        }.onFailure {
+            onLog(context.getString(R.string.ble_profile_rejected, it.message ?: "invalid"))
+        }.getOrNull()
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
@@ -402,6 +416,18 @@ class BleScanner(
                         @Suppress("DEPRECATION")
                         val raw = characteristic.value ?: ByteArray(0)
                         if (raw.isNotEmpty()) {
+                            if (pendingProfileOffset > ChatProtocol.MAX_PROFILE_PAYLOAD - raw.size) {
+                                pendingProfile = null
+                                pendingProfileBytes.reset()
+                                onLog(context.getString(R.string.ble_profile_rejected, "too large"))
+                                if (profileOnly) {
+                                    finishProfileOnly(null)
+                                    g.disconnect()
+                                } else {
+                                    readHostKey(g)
+                                }
+                                return
+                            }
                             pendingProfileBytes.write(raw)
                             pendingProfileOffset += raw.size
                             onProfileProgress?.invoke(pendingProfileOffset)

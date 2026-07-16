@@ -492,4 +492,6 @@
     <string name="ble_sent_payload">BLE sent %1$s (%2$dB) to %3$s</string>
     <string name="ble_pairing_code_host">BLE pairing code %1$s (%2$s)</string>
     <string name="ble_ecdh_failed">BLE ECDH failed: %1$s</string>
+    <string name="signal_frame_rejected">Rejected an invalid signal frame: %1$s</string>
+    <string name="ble_profile_rejected">Rejected an invalid nearby profile: %1$s</string>
 </resources>

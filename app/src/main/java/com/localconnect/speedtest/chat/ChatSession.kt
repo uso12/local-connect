@@ -2,6 +2,7 @@ package com.localconnect.speedtest.chat
 
 import android.content.Context
 import com.localconnect.speedtest.R
+import com.localconnect.speedtest.model.ProfileJsonValidator
 import com.localconnect.speedtest.model.UserProfile
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -15,6 +16,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
@@ -209,14 +211,14 @@ class ChatSession(
         while (running) {
             val type = input.readByte()
             val len = input.readInt()
-            if (len < 0 || len > ChatProtocol.MAX_PAYLOAD) {
+            if (!ChatProtocol.isPayloadLengthValid(type, len)) {
                 throw IOException(context.getString(R.string.chat_bad_frame, len))
             }
             when (type) {
                 ChatProtocol.TYPE_HELLO -> {
                     val bytes = ByteArray(len)
                     input.readFully(bytes)
-                    val hello = String(bytes, Charsets.UTF_8)
+                    val hello = decodeUtf8(bytes)
                     handleHello(hello)
                     listener.onState(context.getString(R.string.chat_protocol_hello, hello.take(96)))
                 }
@@ -224,13 +226,13 @@ class ChatSession(
                 ChatProtocol.TYPE_PROFILE -> {
                     val bytes = ByteArray(len)
                     input.readFully(bytes)
-                    handleProfileJson(String(bytes, Charsets.UTF_8))
+                    handleProfileJson(decodeUtf8(bytes))
                 }
 
                 ChatProtocol.TYPE_TEXT -> {
                     val bytes = ByteArray(len)
                     input.readFully(bytes)
-                    listener.onText(String(bytes, Charsets.UTF_8))
+                    listener.onText(decodeUtf8(bytes))
                 }
 
                 ChatProtocol.TYPE_VOICE -> {
@@ -252,7 +254,11 @@ class ChatSession(
                 ChatProtocol.TYPE_CALL_SIGNAL -> {
                     val bytes = ByteArray(len)
                     input.readFully(bytes)
-                    listener.onCallSignal(String(bytes, Charsets.UTF_8))
+                    val signal = decodeUtf8(bytes)
+                    if (!ChatProtocol.isKnownCallSignal(signal)) {
+                        throw IOException("unknown call signal")
+                    }
+                    listener.onCallSignal(signal)
                 }
 
                 ChatProtocol.TYPE_FILE_CHUNK -> {
@@ -262,7 +268,7 @@ class ChatSession(
                 ChatProtocol.TYPE_FILE_CONTROL -> {
                     val bytes = ByteArray(len)
                     input.readFully(bytes)
-                    handleFileControl(String(bytes, Charsets.UTF_8))
+                    handleFileControl(decodeUtf8(bytes))
                 }
 
                 else -> {
@@ -289,14 +295,7 @@ class ChatSession(
     }
 
     private fun handleHello(json: String) {
-        val features = runCatching {
-            val array = JSONObject(json).optJSONArray("features") ?: org.json.JSONArray()
-            buildSet {
-                for (i in 0 until array.length()) {
-                    array.optString(i).takeIf { it.isNotBlank() }?.let { add(it) }
-                }
-            }
-        }.getOrDefault(emptySet())
+        val features = ChatJsonValidator.parseHello(json)
         synchronized(helloLock) {
             peerFeatures = features
             helloLock.notifyAll()
@@ -313,14 +312,13 @@ class ChatSession(
     }
 
     private fun handleFileControl(json: String) {
-        val msg = runCatching { JSONObject(json) }.getOrNull() ?: return
-        when (msg.optString("cmd")) {
+        val msg = ChatJsonValidator.parseFileControl(json)
+        when (msg.command) {
             FILE_CMD_REQUEST -> {
-                val fileId = msg.optString("fileId")
-                val offset = msg.optLong("offset")
-                val outgoing = outgoingFiles[fileId] ?: return
+                val outgoing = outgoingFiles[msg.fileId] ?: return
+                if (msg.offset > outgoing.total) throw IOException("file resume offset is out of range")
                 sendExecutor.execute {
-                    runCatching { writeFileChunks(outgoing, offset.coerceAtLeast(0L), null) }
+                    runCatching { writeFileChunks(outgoing, msg.offset, null) }
                         .onFailure {
                             listener.onState(
                                 context.getString(
@@ -333,8 +331,7 @@ class ChatSession(
                 }
             }
             FILE_CMD_ACK -> {
-                val fileId = msg.optString("fileId")
-                outgoingFiles.remove(fileId)
+                outgoingFiles.remove(msg.fileId)
             }
         }
     }
@@ -371,57 +368,68 @@ class ChatSession(
     private fun handleProfileJson(json: String) {
         // The shell already carries small thumbnails inline; full photos/videos stream in
         // afterwards as FILE_CHUNK(purpose=profile) and get patched in via onProfileMedia.
+        ProfileJsonValidator.requireValid(json)
         listener.onProfile(UserProfile.fromJson(json))
     }
 
     private fun handleFileChunk(input: DataInputStream, length: Int) {
         if (length < 4) throw IOException(context.getString(R.string.chat_bad_frame, length))
         val headerLen = input.readInt()
-        if (headerLen <= 0 || headerLen > length - 4) {
+        if (!ChatProtocol.isFileChunkLayoutValid(length, headerLen)) {
             throw IOException(context.getString(R.string.chat_bad_frame, length))
         }
+        val chunkLen = length - 4 - headerLen
         val headerBytes = ByteArray(headerLen)
         input.readFully(headerBytes)
-        val chunkLen = length - 4 - headerLen
         val chunk = ByteArray(chunkLen)
         input.readFully(chunk)
 
-        val header = JSONObject(String(headerBytes, Charsets.UTF_8))
-        val fileId = header.optString("fileId")
-        if (fileId.isBlank()) return
-        if (completedIncomingFiles.contains(fileId)) {
+        val header = ChatJsonValidator.parseFileChunkHeader(decodeUtf8(headerBytes))
+        if (header.offset > header.total - chunkLen) {
+            throw IOException("file chunk exceeds declared total")
+        }
+        if (completedIncomingFiles.contains(header.fileId)) {
             writeFileControl(
                 JSONObject().apply {
                     put("cmd", FILE_CMD_ACK)
-                    put("fileId", fileId)
+                    put("fileId", header.fileId)
                 },
             )
             return
         }
-        val kind = header.optString("kind")
-        val total = header.optLong("total")
-        val offset = header.optLong("offset")
-        val sha256 = header.optString("sha256")
-        val durationMs = header.optInt("durationMs")
-        val purpose = header.optString("purpose").ifBlank { PURPOSE_CHAT }
-        val mediaId = header.optString("mediaId")
-        val pending = pendingFiles.getOrPut(fileId) {
+        val pending = pendingFiles.getOrPut(header.fileId) {
             PendingFile(
-                file = File(cacheDir, "$kind-in-${System.currentTimeMillis()}-${fileId.take(8)}${extForKind(kind)}"),
-                kind = kind,
-                total = total,
-                sha256 = sha256,
-                durationMs = durationMs,
-                purpose = purpose,
-                mediaId = mediaId,
+                file = File(
+                    cacheDir,
+                    "${header.kind}-in-${System.currentTimeMillis()}-${header.fileId.take(8)}${extForKind(header.kind)}",
+                ),
+                kind = header.kind,
+                total = header.total,
+                sha256 = header.sha256,
+                durationMs = header.durationMs,
+                purpose = header.purpose,
+                mediaId = header.mediaId,
             )
         }
-        if (offset != pending.file.length()) {
-            listener.onState(context.getString(R.string.chat_file_chunk_offset_mismatch, kind, offset, pending.file.length()))
+        if (pending.kind != header.kind || pending.total != header.total ||
+            pending.sha256 != header.sha256 || pending.purpose != header.purpose ||
+            pending.mediaId != header.mediaId
+        ) {
+            throw IOException("file chunk metadata changed mid-transfer")
+        }
+        if (header.offset != pending.file.length()) {
+            listener.onState(
+                context.getString(
+                    R.string.chat_file_chunk_offset_mismatch,
+                    header.kind,
+                    header.offset,
+                    pending.file.length(),
+                ),
+            )
             writeFileControl(
                 JSONObject().apply {
                     put("cmd", FILE_CMD_REQUEST)
-                    put("fileId", fileId)
+                    put("fileId", header.fileId)
                     put("offset", pending.file.length())
                 },
             )
@@ -431,19 +439,19 @@ class ChatSession(
         listener.onState(
             context.getString(
                 R.string.chat_file_chunk_progress,
-                kind,
-                pending.file.length() * 100 / total.coerceAtLeast(1L),
+                header.kind,
+                pending.file.length() * 100 / pending.total,
             ),
         )
-        if (pending.file.length() >= pending.total) {
-            pendingFiles.remove(fileId)
+        if (pending.file.length() == pending.total) {
+            pendingFiles.remove(header.fileId)
             val actual = sha256Hex(pending.file)
             if (pending.sha256.isNotBlank() && actual != pending.sha256) {
                 pending.file.delete()
-                listener.onState(context.getString(R.string.chat_file_checksum_failed, kind))
+                listener.onState(context.getString(R.string.chat_file_checksum_failed, header.kind))
                 return
             }
-            completedIncomingFiles.add(fileId)
+            completedIncomingFiles.add(header.fileId)
             if (pending.purpose == PURPOSE_PROFILE) {
                 listener.onProfileMedia(pending.mediaId, pending.file)
             } else {
@@ -451,13 +459,13 @@ class ChatSession(
                     FILE_KIND_VOICE -> listener.onVoice(pending.file, pending.durationMs)
                     FILE_KIND_IMAGE -> listener.onImage(pending.file)
                     FILE_KIND_VIDEO -> listener.onVideo(pending.file)
-                    else -> listener.onState(context.getString(R.string.chat_unknown_file_kind, pending.kind))
+                    else -> throw IOException("unknown completed file kind")
                 }
             }
             writeFileControl(
                 JSONObject().apply {
                     put("cmd", FILE_CMD_ACK)
-                    put("fileId", fileId)
+                    put("fileId", header.fileId)
                 },
             )
         }
@@ -560,6 +568,11 @@ class ChatSession(
     }
 
     private fun writeFrame(type: Byte, payload: ByteArray) {
+        if (!ChatProtocol.isPayloadLengthValid(type, payload.size)) {
+            throw IOException(
+                "invalid outgoing frame length ${payload.size} for type ${type.toInt()}",
+            )
+        }
         val out = output ?: throw IOException(context.getString(R.string.chat_not_connected_yet))
         synchronized(writeLock) {
             out.writeByte(type.toInt())
@@ -597,8 +610,9 @@ class ChatSession(
         durationMs: Int = 0,
         purpose: String = PURPOSE_CHAT,
         mediaId: String = "",
-    ): OutgoingFile =
-        OutgoingFile(
+    ): OutgoingFile {
+        require(file.length() in 1..ChatProtocol.MAX_FILE_BYTES) { "file size is out of range" }
+        return OutgoingFile(
             // Profile media uses the stable mediaId as fileId so reconnect resends dedupe/resume.
             fileId = if (purpose == PURPOSE_PROFILE && mediaId.isNotBlank()) "profile-$mediaId" else UUID.randomUUID().toString(),
             kind = kind,
@@ -609,6 +623,7 @@ class ChatSession(
             purpose = purpose,
             mediaId = mediaId,
         ).also { outgoingFiles[it.fileId] = it }
+    }
 
     private fun writeFileChunks(
         outgoing: OutgoingFile,
@@ -660,18 +675,20 @@ class ChatSession(
         val out = output ?: throw IOException(context.getString(R.string.chat_not_connected_peer))
         val headerLen = header?.size ?: 0
         val fileLen = file.length()
-        if (fileLen + headerLen > ChatProtocol.MAX_PAYLOAD) {
+        val maxPayload = ChatProtocol.maxPayloadFor(type)
+        val payloadLength = fileLen + headerLen
+        if (payloadLength < 0 || payloadLength > maxPayload || payloadLength > Int.MAX_VALUE) {
             throw IOException(
                 context.getString(
                     R.string.chat_file_too_large,
                     fileLen / 1024 / 1024,
-                    ChatProtocol.MAX_PAYLOAD / 1024 / 1024,
+                    maxPayload / 1024 / 1024,
                 ),
             )
         }
         synchronized(writeLock) {
             out.writeByte(type.toInt())
-            out.writeInt((headerLen + fileLen).toInt())
+            out.writeInt(payloadLength.toInt())
             header?.let { out.write(it) }
             var sent = 0L
             var lastReport = 0L
@@ -707,6 +724,13 @@ class ChatSession(
         }
         return md.digest().joinToString("") { "%02x".format(it) }
     }
+
+    private fun decodeUtf8(bytes: ByteArray): String =
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes))
+            .toString()
 
     private fun extForKind(kind: String): String = when (kind) {
         FILE_KIND_VOICE -> ".m4a"

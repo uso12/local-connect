@@ -1,9 +1,9 @@
 # Local Connect Protocol V4
 
 > **文档状态：CURRENT（当前协议参考）**
-> **最后核实：2026-07-16，依据当前 `master-3` 工作树；本次修正 HELLO 示例中残留的已移除 feature。**
-> **已完成：** V4 长度前缀聊天帧、HELLO feature 协商、Profile shell、`FILE_CHUNK`、SHA-256、进程存活期间的断点续传。
-> **未完成：** 会话身份认证与全链路加密、按帧类型限制、SignalChannel 有界帧化、进程死亡后的续传、完整 `UserProfile`/BLE GATT schema 与测试向量。
+> **最后核实：2026-07-16，依据 `phase1/protocol-defense` 工作树。**
+> **已完成：** V4 长度前缀聊天帧、按帧类型上限、HELLO feature/schema 校验、Profile shell/schema 校验、`FILE_CHUNK`、SHA-256、进程存活期间的断点续传、SignalChannel 有界行读取。
+> **未完成：** 会话身份认证与全链路加密、进程死亡后的续传、完整 BLE GATT schema、跨进程/跨平台测试向量。
 > **已舍弃：** `PROFILE_CHUNK`（type 8，自 2026-07-08 起退役）、Profile 大媒体 base64 内联、将大媒体经 BLE 发送。
 > **使用规则：** 本文只描述当前实现，不代表协议已经达到生产安全标准；项目总状态见 [CURRENT_STATE_AND_AUDIT.md](CURRENT_STATE_AND_AUDIT.md)。
 
@@ -28,18 +28,22 @@ Every chat frame uses:
 
 Current frame types:
 
-| Type | Name | Payload |
-| --- | --- | --- |
-| 1 | `PROFILE` | UTF-8 JSON profile shell (text fields + inline avatar/prompt-audio + media descriptors with thumbnails) |
-| 2 | `TEXT` | UTF-8 message text |
-| 3 | `VOICE` | 4 byte duration ms + m4a bytes |
-| 4 | `VIDEO` | mp4 bytes |
-| 5 | `IMAGE` | jpg bytes |
-| 6 | `CALL_SIGNAL` | UTF-8 call command |
-| 7 | `HELLO` | UTF-8 JSON capabilities |
-| 8 | `PROFILE_CHUNK` | **retired** — profile media now streams over `FILE_CHUNK` (`purpose=profile`) |
-| 9 | `FILE_CHUNK` | 4 byte header length + UTF-8 JSON header + file bytes |
-| 10 | `FILE_CONTROL` | UTF-8 JSON request/ack for resume |
+| Type | Name | Payload | Maximum payload |
+| --- | --- | --- | --- |
+| 1 | `PROFILE` | UTF-8 JSON profile shell (text fields + inline avatar/prompt-audio + media descriptors with thumbnails) | 4 MiB |
+| 2 | `TEXT` | UTF-8 message text | 16 KiB |
+| 3 | `VOICE` | 4 byte duration ms + m4a bytes | 32 MiB |
+| 4 | `VIDEO` | mp4 bytes | 256 MiB |
+| 5 | `IMAGE` | jpg bytes | 32 MiB |
+| 6 | `CALL_SIGNAL` | UTF-8 allowlisted call command | 1 KiB |
+| 7 | `HELLO` | UTF-8 JSON capabilities | 16 KiB |
+| 8 | `PROFILE_CHUNK` | **retired** — profile media now streams over `FILE_CHUNK` (`purpose=profile`) | unknown-frame rule |
+| 9 | `FILE_CHUNK` | 4 byte header length + UTF-8 JSON header + file bytes | 8 KiB header + 64 KiB data |
+| 10 | `FILE_CONTROL` | UTF-8 JSON request/ack for resume | 16 KiB |
+
+Unknown frame types are skipped only up to 64 KiB. Negative lengths, undersized structured frames,
+and type-specific oversize lengths are rejected before allocating a payload buffer. A logical file
+streamed across chunks may be at most 256 MiB.
 
 ## HELLO
 
@@ -86,6 +90,12 @@ inline thumbnail:
 }
 ```
 
+The Android receiver validates the root field allowlist, JSON depth/token budget, scalar types,
+string lengths, prompt/media/block counts, media kind, file size, IDs, and SHA-256 shape before
+constructing a `UserProfile`. Current headline limits include 10 prompts, 6 media items, a 64
+character name, a 2,000 character bio, a 2 MiB base64 avatar string, a 512 KiB base64 string per
+prompt audio clip, and a 256 KiB base64 thumbnail string. The overall 4 MiB frame limit still wins.
+
 Sender behavior:
 
 1. Send the shell as `PROFILE` (thumbnails give the peer an instant placeholder).
@@ -130,7 +140,8 @@ Chunk header example:
 Receiver behavior:
 
 1. Buffer each file by `fileId`.
-2. Append only if `offset` matches the current file length.
+2. Validate the header allowlist/types/ranges and append only if `offset` matches the current file
+   length and the metadata is unchanged from previous chunks.
 3. When `total` bytes have arrived, verify SHA-256.
 4. Dispatch to the existing voice/image/video UI path.
 
@@ -172,8 +183,8 @@ Receiver behavior:
 
 ## Signal Channel
 
-The independent signal channel is still line-based and is used for invite signaling plus the
-pre-chat profile card:
+The independent signal channel remains line-based for V4 compatibility and is used for invite
+signaling plus the pre-chat profile card:
 
 ```text
 ENTER_CHAT
@@ -187,10 +198,14 @@ but **never raw photo/video bytes**, so the payload stays bounded (typically ten
 KB) and the invite dialog shows a sharp photo. Full-resolution media still transfers exclusively via
 the chat TCP `FILE_CHUNK` path above.
 
+The reader is byte-bounded to 4 MiB plus the `PROFILE|` prefix, rejects malformed UTF-8/NUL,
+disconnects on unknown commands, and applies the same strict Profile schema before dispatch. It no
+longer uses unbounded `BufferedReader.readLine()`.
+
 ## Still Missing
 
 - Persistent resume after app process death.
 - Cross-process/cross-platform test vectors for `HELLO`, `FILE_CHUNK`, and `FILE_CONTROL`.
 - A language-neutral binary schema such as protobuf or CBOR.
-- The `UserProfile` field schema itself (name/age/prompts/media/blocks/avatar) is still only defined
-  in `UserProfile.kt`; a cross-platform implementer would need it documented here too.
+- A complete language-neutral `UserProfile` schema document; the enforced Android limits are in
+  `ProfileJsonValidator.kt` and summarized above, but are not yet a standalone interoperability spec.

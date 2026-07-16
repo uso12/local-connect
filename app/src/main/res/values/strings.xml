@@ -492,4 +492,6 @@
     <string name="ble_sent_payload">BLE 发送%1$s（%2$dB）给 %3$s</string>
     <string name="ble_pairing_code_host">BLE 配对确认码 %1$s（%2$s）</string>
     <string name="ble_ecdh_failed">BLE ECDH 失败：%1$s</string>
+    <string name="signal_frame_rejected">已拒绝无效信令帧：%1$s</string>
+    <string name="ble_profile_rejected">已拒绝无效的附近资料：%1$s</string>
 </resources>
