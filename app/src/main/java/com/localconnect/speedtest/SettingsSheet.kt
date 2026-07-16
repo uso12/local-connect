@@ -1,0 +1,99 @@
+package com.localconnect.speedtest
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.localconnect.speedtest.client.ClientActivity
+import com.localconnect.speedtest.host.HostActivity
+import com.localconnect.speedtest.i18n.LocaleManager
+import com.localconnect.speedtest.moderation.KeywordModerator
+
+/**
+ * Settings bottom sheet — discoverable / strict mode / language, plus the Diagnostics entrance
+ * that keeps the old Host/Client speed-test tooling one tap away (kept in every build).
+ */
+class SettingsSheet : BottomSheetDialogFragment() {
+
+    override fun getTheme(): Int = R.style.Theme_LocalConnect_BottomSheet
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, saved: Bundle?): View =
+        inflater.inflate(R.layout.layout_settings_sheet, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        val ctx = requireContext()
+
+        view.findViewById<MaterialSwitch>(R.id.switchDiscoverable).apply {
+            // "Let others discover me" = the Discover home's presence advertising (no Wi-Fi group,
+            // so you stay discoverable AND keep scanning). Mirrors the home's Discoverable chip.
+            isChecked = (activity as? MainActivity)?.isDiscoverable() == true
+            setOnCheckedChangeListener { _, checked ->
+                (activity as? MainActivity)?.setDiscoverable(checked)
+            }
+        }
+
+        view.findViewById<MaterialSwitch>(R.id.switchStrict).apply {
+            isChecked = KeywordModerator.strictMode
+            setOnCheckedChangeListener { _, checked -> KeywordModerator.strictMode = checked }
+        }
+
+        view.findViewById<TextView>(R.id.textLanguageValue).text = currentLanguageLabel()
+        view.findViewById<View>(R.id.rowLanguage).setOnClickListener { showLanguageDialog() }
+
+        view.findViewById<View>(R.id.rowDiagnostics).setOnClickListener { showDiagnosticsPicker() }
+    }
+
+    private fun currentLanguageLabel(): String {
+        val tag = LocaleManager.currentTag(requireContext())
+        return when (tag) {
+            "zh" -> getString(R.string.language_chinese)
+            "en" -> getString(R.string.language_english)
+            else -> getString(R.string.language_system)
+        }
+    }
+
+    private fun showLanguageDialog() {
+        val ctx = requireContext()
+        val tags = LocaleManager.supportedTags
+        val labels = arrayOf(
+            getString(R.string.language_system),
+            getString(R.string.language_chinese),
+            getString(R.string.language_english),
+        )
+        val selected = tags.indexOf(LocaleManager.currentTag(ctx)).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.language_title)
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                LocaleManager.setLanguage(ctx, tags[which])
+                dialog.dismiss()
+                dismiss()
+                activity?.recreate()
+            }
+            .show()
+    }
+
+    private fun showDiagnosticsPicker() {
+        val ctx = requireContext()
+        val labels = arrayOf(
+            getString(R.string.settings_diag_host),
+            getString(R.string.settings_diag_client),
+        )
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.settings_diag_pick)
+            .setItems(labels) { _, which ->
+                val target = if (which == 0) HostActivity::class.java else ClientActivity::class.java
+                startActivity(Intent(ctx, target))
+                dismiss()
+            }
+            .show()
+    }
+
+    companion object {
+        const val TAG = "settings_sheet"
+    }
+}

@@ -12,11 +12,24 @@
         android:padding="16dp">
 
         <TextView
+            android:id="@+id/textClientTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/client_title"
+            android:textColor="@color/white_2"
             android:textSize="24sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/textClientSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/client_clean_sub"
+            android:textColor="@color/grey_1"
+            android:textSize="14sp"
+            android:lineSpacingMultiplier="1.4"
+            android:visibility="gone" />
 
         <!-- 1 · 连接 -->
         <com.google.android.material.card.MaterialCardView
@@ -59,6 +72,7 @@
                 </RadioGroup>
 
                 <LinearLayout
+                    android:id="@+id/debugConnectRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -90,6 +104,70 @@
                     android:layout_marginTop="4dp"
                     android:text="@string/client_scan_nearby" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/buttonProximity"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/client_proximity_start" />
+
+                <LinearLayout
+                    android:id="@+id/proximityPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@color/black_5"
+                    android:orientation="vertical"
+                    android:padding="12dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/proximityValue"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/client_proximity_none"
+                        android:textColor="@color/white_1"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <ProgressBar
+                        android:id="@+id/proximityBar"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="14dp"
+                        android:layout_marginTop="8dp"
+                        android:max="100"
+                        android:progress="0" />
+
+                    <TextView
+                        android:id="@+id/proximityHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/client_proximity_hint"
+                        android:textColor="@color/grey_1"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <com.localconnect.speedtest.ui.CardStackView
+                    android:id="@+id/cardStack"
+                    android:layout_width="match_parent"
+                    android:layout_height="460dp"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/textCardEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:gravity="center"
+                    android:text="@string/card_empty"
+                    android:textColor="@color/grey_1"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
                 <LinearLayout
                     android:id="@+id/listNearby"
                     android:layout_width="match_parent"
@@ -108,13 +186,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="@string/client_status_initial"
-                    android:textColor="#94A3B8"
+                    android:textColor="@color/grey_1"
                     android:textSize="12sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <!-- 2 · 信号 -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardSignal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -158,7 +237,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="RSSI"
-                            android:textColor="#94A3B8"
+                            android:textColor="@color/grey_1"
                             android:textSize="11sp" />
                     </LinearLayout>
 
@@ -180,7 +259,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/client_strength"
-                            android:textColor="#94A3B8"
+                            android:textColor="@color/grey_1"
                             android:textSize="11sp" />
                     </LinearLayout>
 
@@ -203,7 +282,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/client_link_speed"
-                            android:textColor="#94A3B8"
+                            android:textColor="@color/grey_1"
                             android:textSize="11sp" />
                     </LinearLayout>
 
@@ -226,7 +305,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/client_band"
-                            android:textColor="#94A3B8"
+                            android:textColor="@color/grey_1"
                             android:textSize="11sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -235,6 +314,7 @@
 
         <!-- 3 · 测试 -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardTest"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -346,7 +426,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:textColor="#475569"
+                    android:textColor="@color/grey_3"
                     android:textSize="12sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -368,6 +448,7 @@
 
         <!-- 4 · 能力评估 -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardCapability"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -393,13 +474,14 @@
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="3dp"
                     android:text="@string/client_assessment_empty"
-                    android:textColor="#475569"
+                    android:textColor="@color/grey_3"
                     android:textSize="13sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <!-- 5 · 记录 -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardRecords"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"

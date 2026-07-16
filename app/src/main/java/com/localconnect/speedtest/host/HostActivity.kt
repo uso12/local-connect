@@ -41,6 +41,8 @@ class HostActivity : LocalizedActivity() {
     private var inviteWaitedForProfile = false
     private var peerInChat = false
     private var launchedChat = false
+    private var autoHost = false
+    private var grantNonce: String? = null
     private var debugHostIpOverride = ""
     private var sessionPorts = SessionPorts.random()
 
@@ -62,6 +64,10 @@ class HostActivity : LocalizedActivity() {
         setContentView(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        if (intent.getBooleanExtra(EXTRA_CLEAN, false)) applyCleanMode()
+        autoHost = intent.getBooleanExtra(EXTRA_AUTO_HOST, false)
+        grantNonce = intent.getStringExtra(EXTRA_GRANT_NONCE)
+
         refreshIps()
         binding.buttonRefresh.text = getString(R.string.host_refresh_transport)
         binding.buttonRefresh.setOnClickListener {
@@ -81,6 +87,14 @@ class HostActivity : LocalizedActivity() {
         }
     }
 
+    /** Discoverable (clean) mode: same transport, but hide the diagnostics chrome. */
+    private fun applyCleanMode() {
+        binding.textHostTitle.text = getString(R.string.host_clean_title)
+        binding.textHostSubtitle.visibility = View.VISIBLE
+        binding.textHotspotIp.visibility = View.GONE
+        binding.hostDebugSection.visibility = View.GONE
+    }
+
     private fun missingPermissions(): List<String> {
         val wanted = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -96,6 +110,7 @@ class HostActivity : LocalizedActivity() {
 
     private fun restartTransport() {
         stopTransport()
+        sessionPorts = SessionPorts.random()
         renderSpeed(0.0)
         when (selectedMode()) {
             TransportMode.WIFI_DIRECT -> startWifiDirectHost()
@@ -115,6 +130,13 @@ class HostActivity : LocalizedActivity() {
                     binding.textHotspotIp.text = getString(R.string.host_group_owner_ip, ip)
                     startBleAdvertising(ip)
                     startSignalChannel()
+                    // Auto-host (peer already consented on their side): jump straight into the chat
+                    // so OUR chat TCP server is listening BEFORE the client joins. The old flow
+                    // waited for the client's "entered chat" signal first, which left the client
+                    // sitting on "waiting for peer" while we reacted. Chat shows "connecting" inline.
+                    if (autoHost && !launchedChat) {
+                        binding.root.postDelayed({ if (!launchedChat) enterChat() }, 400)
+                    }
                 }
             },
         ).also { it.startHost() }
@@ -129,7 +151,7 @@ class HostActivity : LocalizedActivity() {
         val advertisedIp = debugHostIpOverride.ifBlank { ip }
         val adv = bleAdvertiser
             ?: BleHostAdvertiser(this, ::appendLog).also { bleAdvertiser = it }
-        adv.start(displayName, ssid, pass, advertisedIp, sessionPorts, profile.toPreviewJson())
+        adv.start(displayName, ssid, pass, advertisedIp, sessionPorts, profile.toPreviewJson(), grantNonce)
     }
 
     /** 群主监听信令端口：客户端加入/进聊天时，这里会收到资料与通知。 */
@@ -139,6 +161,10 @@ class HostActivity : LocalizedActivity() {
             context = this,
             isHost = true,
             hostIp = null,
+            port = sessionPorts.signalPort,
+            // Wi-Fi is up by the time the signal channel connects — send the full profile shell
+            // (bounded: full-res avatar + small media thumbnails, no raw media bytes) so the
+            // enter-chat invite dialog shows a sharp photo instead of the 96px BLE preview.
             profileProvider = { ProfileStore.load(this).toJson() },
             listener = object : SignalChannel.Listener {
                 override fun onPeerProfile(profileJson: String) {
@@ -173,6 +199,9 @@ class HostActivity : LocalizedActivity() {
         startActivity(
             android.content.Intent(this, ChatActivity::class.java)
                 .putExtra(ChatActivity.EXTRA_MODE, "host")
+                .putExtra(ChatActivity.EXTRA_CHAT_PORT, sessionPorts.chatPort)
+                .putExtra(ChatActivity.EXTRA_AUDIO_PORT, sessionPorts.audioPort)
+                .putExtra(ChatActivity.EXTRA_VIDEO_PORT, sessionPorts.videoPort)
         )
     }
 
@@ -196,6 +225,8 @@ class HostActivity : LocalizedActivity() {
         }
         if (inviteShown) return
         inviteWaitedForProfile = false
+        // On-demand host: the peer already chose us on their side, so skip the manual prompt.
+        if (autoHost) { enterChat(); return }
         inviteShown = true
         val peer = peerProfileJson?.let {
             com.localconnect.speedtest.model.UserProfile.fromJson(it)
@@ -273,6 +304,7 @@ class HostActivity : LocalizedActivity() {
         server = SpeedTestServer(
             context = this,
             deviceName = Build.MODEL ?: "Android Host",
+            ports = sessionPorts,
             onLog = ::appendLog,
             onSpeed = ::renderSpeed,
         )
@@ -342,6 +374,18 @@ class HostActivity : LocalizedActivity() {
 
     override fun onDestroy() {
         stopTransport()
+        com.localconnect.speedtest.chat.ProfileCard.cleanupCache(this)
         super.onDestroy()
+    }
+
+    companion object {
+        /** true = clean "be discoverable" UI; false (default) = full diagnostics console. */
+        const val EXTRA_CLEAN = "clean"
+
+        /** true = on-demand host (peer requested us): auto-enter chat when the peer joins. */
+        const val EXTRA_AUTO_HOST = "autoHost"
+
+        /** Hex nonce from the consented request — credentials are granted to it exactly once. */
+        const val EXTRA_GRANT_NONCE = "grantNonce"
     }
 }

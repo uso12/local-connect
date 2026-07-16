@@ -1,0 +1,201 @@
+package com.localconnect.speedtest.ble
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattServer
+import android.bluetooth.BluetoothGattServerCallback
+import android.bluetooth.BluetoothGattService
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.AdvertiseCallback
+import android.bluetooth.le.AdvertiseData
+import android.bluetooth.le.AdvertiseSettings
+import android.bluetooth.le.BluetoothLeAdvertiser
+import android.content.Context
+import android.os.ParcelUuid
+import com.localconnect.speedtest.R
+
+/**
+ * Lightweight "I'm here" presence advertiser: broadcasts the service UUID + nickname and serves the
+ * profile preview (avatar thumbnail) over GATT — **without creating a Wi-Fi Direct group or handing
+ * out credentials**. This is what lets a device be discoverable and scan for others at the same time
+ * (Wi-Fi Direct's GO/client exclusivity only applies once a real group exists).
+ *
+ * When a peer commits to connecting it writes [BleConstants.HOST_REQUEST_CHAR_UUID]; we surface that
+ * via [onHostRequested] so the host role can be spun up on demand (by launching the existing host
+ * flow, which brings up its own credential-serving advertiser).
+ */
+class BlePresenceAdvertiser(
+    private val context: Context,
+    private val onLog: (String) -> Unit,
+    /** [requesterJson]: stripped profile JSON of the requester carried in the write (null if absent). */
+    private val onHostRequested: (deviceAddress: String, requesterJson: String?) -> Unit,
+) {
+    private val btManager =
+        context.applicationContext.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+    private var advertiser: BluetoothLeAdvertiser? = null
+    private var advertiseCallback: AdvertiseCallback? = null
+    private var gattServer: BluetoothGattServer? = null
+
+    @Volatile
+    private var profileJson: ByteArray = ByteArray(0)
+    private val profileOffsets = HashMap<String, Int>()
+
+    @SuppressLint("MissingPermission")
+    fun start(displayName: String, previewJson: String) {
+        stop()
+        val adapter = btManager.adapter
+        if (adapter == null || !adapter.isEnabled) {
+            onLog(context.getString(R.string.ble_bluetooth_off_advertise))
+            return
+        }
+        profileJson = previewJson.toByteArray(Charsets.UTF_8)
+        profileOffsets.clear()
+        try {
+            gattServer = btManager.openGattServer(context.applicationContext, gattCallback)
+            val service = BluetoothGattService(
+                BleConstants.SERVICE_UUID,
+                BluetoothGattService.SERVICE_TYPE_PRIMARY,
+            )
+            service.addCharacteristic(
+                BluetoothGattCharacteristic(
+                    BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID,
+                    BluetoothGattCharacteristic.PROPERTY_WRITE,
+                    BluetoothGattCharacteristic.PERMISSION_WRITE,
+                )
+            )
+            service.addCharacteristic(
+                BluetoothGattCharacteristic(
+                    BleConstants.PROFILE_CHUNK_CHAR_UUID,
+                    BluetoothGattCharacteristic.PROPERTY_READ,
+                    BluetoothGattCharacteristic.PERMISSION_READ,
+                )
+            )
+            service.addCharacteristic(
+                BluetoothGattCharacteristic(
+                    BleConstants.HOST_REQUEST_CHAR_UUID,
+                    BluetoothGattCharacteristic.PROPERTY_WRITE,
+                    BluetoothGattCharacteristic.PERMISSION_WRITE,
+                )
+            )
+            gattServer?.addService(service)
+
+            val leAdvertiser = adapter.bluetoothLeAdvertiser
+            if (leAdvertiser == null) {
+                onLog(context.getString(R.string.ble_peripheral_unsupported))
+                return
+            }
+            advertiser = leAdvertiser
+            val settings = AdvertiseSettings.Builder()
+                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
+                .setConnectable(true)
+                .build()
+            val data = AdvertiseData.Builder()
+                .addServiceUuid(ParcelUuid(BleConstants.SERVICE_UUID))
+                .setIncludeDeviceName(false)
+                .build()
+            val scanResponse = AdvertiseData.Builder()
+                .addServiceData(ParcelUuid(BleConstants.SERVICE_UUID), PeerIdentity.pack(context, displayName))
+                .build()
+            val cb = object : AdvertiseCallback() {
+                override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
+                    onLog(context.getString(R.string.ble_advertising))
+                }
+
+                override fun onStartFailure(errorCode: Int) {
+                    onLog(context.getString(R.string.ble_advertise_failed, errorCode))
+                }
+            }
+            advertiseCallback = cb
+            leAdvertiser.startAdvertising(settings, data, scanResponse, cb)
+        } catch (e: SecurityException) {
+            onLog(context.getString(R.string.ble_advertise_permission_missing, e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun stop() {
+        try {
+            advertiseCallback?.let { advertiser?.stopAdvertising(it) }
+        } catch (_: Exception) {
+        }
+        advertiseCallback = null
+        try {
+            gattServer?.close()
+        } catch (_: Exception) {
+        }
+        gattServer = null
+        profileOffsets.clear()
+    }
+
+    private val gattCallback = object : BluetoothGattServerCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onCharacteristicReadRequest(
+            device: BluetoothDevice,
+            requestId: Int,
+            offset: Int,
+            characteristic: BluetoothGattCharacteristic,
+        ) {
+            try {
+                if (characteristic.uuid != BleConstants.PROFILE_CHUNK_CHAR_UUID) {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, 0, ByteArray(0))
+                    return
+                }
+                val start = profileOffsets[device.address] ?: 0
+                val source = if (start >= profileJson.size) ByteArray(0) else profileJson.copyOfRange(
+                    start,
+                    (start + BleConstants.PROFILE_CHUNK_BYTES).coerceAtMost(profileJson.size),
+                )
+                val value = if (offset >= source.size) ByteArray(0) else source.copyOfRange(offset, source.size)
+                gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
+            } catch (_: Throwable) {
+                runCatching {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, ByteArray(0))
+                }
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        override fun onCharacteristicWriteRequest(
+            device: BluetoothDevice,
+            requestId: Int,
+            characteristic: BluetoothGattCharacteristic,
+            preparedWrite: Boolean,
+            responseNeeded: Boolean,
+            offset: Int,
+            value: ByteArray,
+        ) {
+            try {
+                when (characteristic.uuid) {
+                    BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID -> {
+                        val next = if (value.size >= 4) {
+                            ((value[0].toInt() and 0xff) shl 24) or
+                                ((value[1].toInt() and 0xff) shl 16) or
+                                ((value[2].toInt() and 0xff) shl 8) or
+                                (value[3].toInt() and 0xff)
+                        } else 0
+                        profileOffsets[device.address] = next.coerceAtLeast(0)
+                    }
+                    BleConstants.HOST_REQUEST_CHAR_UUID -> {
+                        onLog(context.getString(R.string.ble_host_requested, device.address))
+                        val requesterJson = value.toString(Charsets.UTF_8)
+                            .takeIf { it.startsWith("{") }   // legacy/minimal writes send a single byte
+                        onHostRequested(device.address, requesterJson)
+                    }
+                }
+                if (responseNeeded) {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, ByteArray(0))
+                }
+            } catch (_: Throwable) {
+                if (responseNeeded) {
+                    runCatching {
+                        gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, ByteArray(0))
+                    }
+                }
+            }
+        }
+    }
+
+}
