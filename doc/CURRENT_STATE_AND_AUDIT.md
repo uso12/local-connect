@@ -6,6 +6,7 @@
 > **2026-07-16 增量更新：** 回写 [CLAUDE_AUDIT_REVIEW_AND_GROWTH.md](CLAUDE_AUDIT_REVIEW_AND_GROWTH.md) 中经 Claude 复审并由 Codex 二次确认的修正项——仓库计数口径、Profile base64 边界、20 秒 re-arm 原因、SignalChannel/ECDH 工作量口径、peerId 轮换 backlog、发布工程实际缺口；协议文档 HELLO 示例已同步修复。
 > **2026-07-16 Phase 0 执行更新：** 原始脏工作树已固定为 `backup/pre-phase0-20260716` / `e54d79d`，并在 `phase0/recoverable-baseline` 按 Pairing/Security、Profile/Media、UI、Presence、Docs/Tests 拆分；每个分类提交均独立执行 assemble/lint/unit gate。提交映射、恢复命令与 `NO-SOURCE` 说明见 [PHASE0_BASELINE.md](PHASE0_BASELINE.md)。
 > **2026-07-16 Phase 1 防御更新：** `phase1/protocol-defense` 已实现按帧类型上限、SignalChannel 有界 UTF-8 行读取、HELLO/Profile/File JSON schema 与深度/字段/字符串限制、分块 offset/total/metadata 校验，以及图片/音频 moderation 文件采样读取；新增 18 个 JVM tests。尚未经过两机矩阵，不把本更新视为 N1–N8 验收。
+> **2026-07-16 Phase 1 BLE 生命周期更新：** `phase1/ble-lifecycle-lint` / `e571d18` 已加入进程级单扫描租约，把 20 秒无条件 advertiser 重建改为启动失败/超时或完整 Profile GATT 会话结束后的一次性恢复，并将 Android lint 从 161 warnings 清到 0；当前共 30 个 JVM tests。缓存扫描事件流、Bluetooth 状态恢复及 N1–N8 两机验收仍未完成，详见 [PHASE1_BLE_LIFECYCLE_LINT.md](PHASE1_BLE_LIFECYCLE_LINT.md)。
 > **已完成：** 相关 session 全量盘点与去重、当前代码复核、Mac 构建/Lint 刷新、文档归档；产品代码已具备 BLE presence + scan、按需 Wi‑Fi Direct、stable peerId、Radar/Profile/Chat/媒体 MVP。
 > **未完成：** 两机完整回归、稳定 BLE 状态机、请求持久化、会话身份认证与全链路加密、协议边界、自动测试/CI、样例级 Profile/Chat/Voice/Diagnostics、生产级实时音视频。
 > **已舍弃或暂停：** 旧固定 host/client 普通用户流程、预先创建 Wi‑Fi Direct 群、`startDualPresence`、name 作为身份、Profile 大媒体 base64/大 BLE、PROFILE_CHUNK、UDP 实时音视频、Tinder 单人卡片栈、当前阶段的 iOS/HarmonyOS 实施。具体起始时间见本文“已舍弃与暂停”。
@@ -33,16 +34,16 @@
 | --- | --- | --- |
 | Stable peer identity | 部分完成 | 已有持久随机 `peerId`，Radar 和 crossed-tap 主路径使用精确 ID；legacy peer 仍有 nickname substring fallback |
 | Consent/credential binding | 部分完成 | 已有 request nonce、一次性授权、120 秒时效和 BLE ECDH/AES-GCM；尚未绑定完整 transcript/peer key，TCP session 未认证 |
-| Presence lifecycle | 部分完成 | 已成为前台服务，可后台广播；20 秒强制重启 GATT/广告以及扫描节流仍是风险 |
+| Presence lifecycle | 部分完成 | 已成为前台服务并移除 20 秒无条件重建；现按启动失败/超时或完整 Profile GATT 会话结束恢复一次，已有单扫描租约，但仍缺缓存事件流、Bluetooth 状态恢复与两机稳定性验收 |
 | Connection recovery | 部分完成 | direct flow 有 token/watchdog/90 秒预算；尚无统一状态机、持久请求和完整可取消错误模型 |
-| Image safety/EXIF/zoom | 代码层面大部分完成 | 已 bounds-first 采样、EXIF 修正、fit-center/缩放；仍用 framework ExifInterface，且缺两机回归/无障碍 close 控件 |
+| Image safety/EXIF/zoom | 代码层面大部分完成 | 已 bounds-first 采样、AndroidX ExifInterface、fit-center/缩放和 accessibility click；仍缺两机回归/显式无障碍 close 控件 |
 | Radar 6–8 人、稳定位置、fallback | 大部分完成 | 当前最多 8 人、稳定排布、无头像显示首字符、stale eviction；缺样例底部选中资料卡和 `+N` |
 | Peer/Profile visual parity | 未完成 | 我的编辑页部分接近；他人 Profile 仍是通用 ProfileCard，不是样例 hero/chips/green-flags 内容流 |
 | Voice playback | 部分完成 | 暂停/继续/进度/重播已有；波形仍由文件路径 hash 生成，不是真实 amplitude |
 | Diagnostics consolidation | 未完成 | 设置仍先选择 Host/Client 两套旧控制台 |
-| Lint gate | 错误已清零，警告未清 | 旧回答的 12 errors/154 warnings 已过时；当前为 0 errors/160 warnings |
-| Automated tests/CI | 部分完成 | 已有 18 个 protocol/bounds/schema JVM tests；仍无 instrumentation tests 和 CI |
-| Source-control cleanup | 未完成 | 当前仍有 38 个 tracked modified 与 104 个 untracked 文件 |
+| Lint gate | 已清零 | `e571d18` 的全新报告为 0 errors / 0 warnings；依赖版本检查有 Phase 4 显式策略，adaptive-icon 例外按路径限定 |
+| Automated tests/CI | 部分完成 | 当前 30 个 JVM tests（protocol/bounds/schema/profile/lifecycle）；仍无 instrumentation tests 和 CI |
+| Source-control cleanup | 已固定基线 | Phase 0 已用备份分支和分类 commits 固定原脏树；当前 Phase 1 工作在独立分支，用户的 `doc/ADB_DEVICE_WORKFLOW.md` 保持未跟踪且未被改动 |
 
 ## 2. 唯一真实硬件范围
 
@@ -60,6 +61,15 @@
 - 具体执行矩阵见 [HARDWARE_TEST_MATRIX.md](HARDWARE_TEST_MATRIX.md)。
 
 ## 3. 当前构建与仓库基线
+
+2026-07-16 在 `phase1/ble-lifecycle-lint` / `e571d18` 从 clean 输出重新运行：
+
+```bash
+./gradlew clean testDebugUnitTest assembleDebug lintDebug --continue
+```
+
+结果为 30 tests 全通过、assemble 成功、lint 0 errors / 0 warnings；APK SHA-256 与完整记录见
+[PHASE1_BLE_LIFECYCLE_LINT.md](PHASE1_BLE_LIFECYCLE_LINT.md)。下方 2026-07-15 数据保留为审计历史快照。
 
 2026-07-15 在 Mac 重新运行：
 
@@ -183,9 +193,10 @@
 
 实施方向：
 
-- 一个 app 级 `BleScanCoordinator` 保持单次连续扫描并发布缓存事件。
+- [~] app 级扫描协调：`e571d18` 已保证单扫描租约；单次连续扫描与缓存事件发布仍待完成。
 - Direct flow 订阅 stable peerId 的最新地址，不自行循环 start/stop。
-- Presence 只在 Profile 改变、Bluetooth 恢复或明确 advertise failure 后重建。
+- [~] Presence 已取消 20 秒无条件重建，按启动失败/超时或完整 Profile 会话结束恢复一次；
+  Profile 改变沿用 service start 刷新，Bluetooth 恢复监听与两机验证仍待完成。
 - scan/profile/request/credential operation 各自持有 generation、timeout 和 callback，不共用一组 mutable mode flags。
 
 ### P0.3 Consent、Pairing 与 Channel 安全
@@ -327,7 +338,7 @@ Owner Profile 编辑页保留 Vitals/双列媒体/Prompt，但 grid 宽度应按
 
 ### Phase 1：连接与安全 P0
 
-- ScanCoordinator、advertiser health、operation isolation。
+- ScanCoordinator 单租约与 advertiser Profile-session health 已完成代码/单测；缓存事件流、Bluetooth 恢复、完整 operation isolation 与 N1–N8 待完成。
 - 持久 request/notification queue。
 - transcript-bound pairing、session authentication/encryption。
 - per-frame bounds 与 bounded SignalChannel 已完成首批代码/单测；下一步是 control priority 与两机兼容回归。
