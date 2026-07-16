@@ -1,8 +1,8 @@
 # Local Connect Protocol V4
 
 > **文档状态：CURRENT（当前协议参考）**
-> **最后核实：2026-07-16，依据 `phase1/protocol-defense` 工作树。**
-> **已完成：** V4 长度前缀聊天帧、按帧类型上限、HELLO feature/schema 校验、Profile shell/schema 校验、`FILE_CHUNK`、SHA-256、进程存活期间的断点续传、SignalChannel 有界行读取。
+> **最后核实：2026-07-16，依据 `phase2/core-ui` / `0941a8b`。**
+> **已完成：** V4 长度前缀聊天帧、按帧类型上限、HELLO feature/schema 校验、Profile shell/schema 校验、`FILE_CHUNK`、SHA-256、进程存活期间的断点续传、SignalChannel 有界行读取、协商式 Voice waveform metadata。
 > **未完成：** 会话身份认证与全链路加密、进程死亡后的续传、完整 BLE GATT schema、跨进程/跨平台测试向量。
 > **已舍弃：** `PROFILE_CHUNK`（type 8，自 2026-07-08 起退役）、Profile 大媒体 base64 内联、将大媒体经 BLE 发送。
 > **使用规则：** 本文只描述当前实现，不代表协议已经达到生产安全标准；项目总状态见 [CURRENT_STATE_AND_AUDIT.md](CURRENT_STATE_AND_AUDIT.md)。
@@ -57,7 +57,7 @@ Example:
   "protocol": 4,
   "platform": "android",
   "role": "host",
-  "features": ["file_chunk", "file_resume", "call_signal", "media_stats"]
+  "features": ["file_chunk", "file_resume", "call_signal", "media_stats", "voice_waveform_v1"]
 }
 ```
 
@@ -65,6 +65,9 @@ The Android implementation uses this frame for capability fallback:
 
 - `file_chunk`: send profile media and chat voice/image/video as `FILE_CHUNK`; otherwise send legacy whole-file frames (and, without `file_chunk`, profile media is not sent — only the shell + thumbnails).
 - `file_resume`: peer supports `FILE_CONTROL` request/ack resume.
+- `voice_waveform_v1`: voice `FILE_CHUNK` headers may include the bounded `waveform` field below.
+  A sender must omit that field for a peer that does not advertise this feature, because older
+  strict-schema receivers reject unknown header fields.
 - (`profile_manifest`, previously advertised, has been removed along with the retired `PROFILE_CHUNK` path — receivers must tolerate unknown feature strings.)
 
 ## Profile Transfer
@@ -133,7 +136,9 @@ Chunk header example:
 `purpose` is `chat` (default, routes to the message UI) or `profile` (routes to the peer profile via
 `mediaId`). Supported `kind` values:
 
-- `voice`: m4a voice note. `durationMs` is set.
+- `voice`: m4a voice note. `durationMs` is set. When both peers advertise
+  `voice_waveform_v1`, `waveform` contains 1–48 normalized recorder amplitudes as 2 lowercase hex
+  characters per bar (2–96 characters total, byte `00`–`ff`). It is allowed only for `kind=voice`.
 - `image`: jpg image (chat message or profile photo).
 - `video`: mp4 video (chat message or profile video).
 
@@ -141,7 +146,7 @@ Receiver behavior:
 
 1. Buffer each file by `fileId`.
 2. Validate the header allowlist/types/ranges and append only if `offset` matches the current file
-   length and the metadata is unchanged from previous chunks.
+   length and all metadata—including `durationMs` and `waveform`—is unchanged from previous chunks.
 3. When `total` bytes have arrived, verify SHA-256.
 4. Dispatch to the existing voice/image/video UI path.
 

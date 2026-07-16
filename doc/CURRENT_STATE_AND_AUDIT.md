@@ -7,8 +7,9 @@
 > **2026-07-16 Phase 0 执行更新：** 原始脏工作树已固定为 `backup/pre-phase0-20260716` / `e54d79d`，并在 `phase0/recoverable-baseline` 按 Pairing/Security、Profile/Media、UI、Presence、Docs/Tests 拆分；每个分类提交均独立执行 assemble/lint/unit gate。提交映射、恢复命令与 `NO-SOURCE` 说明见 [PHASE0_BASELINE.md](PHASE0_BASELINE.md)。
 > **2026-07-16 Phase 1 防御更新：** `phase1/protocol-defense` 已实现按帧类型上限、SignalChannel 有界 UTF-8 行读取、HELLO/Profile/File JSON schema 与深度/字段/字符串限制、分块 offset/total/metadata 校验，以及图片/音频 moderation 文件采样读取；新增 18 个 JVM tests。尚未经过两机矩阵，不把本更新视为 N1–N8 验收。
 > **2026-07-16 Phase 1 BLE 生命周期更新：** `phase1/ble-lifecycle-lint` / `e571d18` 已加入进程级单扫描租约，把 20 秒无条件 advertiser 重建改为启动失败/超时或完整 Profile GATT 会话结束后的一次性恢复，并将 Android lint 从 161 warnings 清到 0；当前共 30 个 JVM tests。缓存扫描事件流、Bluetooth 状态恢复及 N1–N8 两机验收仍未完成，详见 [PHASE1_BLE_LIFECYCLE_LINT.md](PHASE1_BLE_LIFECYCLE_LINT.md)。
+> **2026-07-16 Phase 2 代码更新：** `phase2/core-ui` / `0941a8b` 已实现样例级 Peer Profile、Owner preview/自适应媒体网格、Radar selected card/`+N`、紧凑 Chat header/composer/连接 banner、真实 Voice amplitude metadata/waveform 和统一 Diagnostics；clean gate 为 41 tests、lint 0/0。K70/Mi10 逐屏截图与真机交互验收仍待完成，详见 [PHASE2_CORE_UI.md](PHASE2_CORE_UI.md)。
 > **已完成：** 相关 session 全量盘点与去重、当前代码复核、Mac 构建/Lint 刷新、文档归档；产品代码已具备 BLE presence + scan、按需 Wi‑Fi Direct、stable peerId、Radar/Profile/Chat/媒体 MVP。
-> **未完成：** 两机完整回归、稳定 BLE 状态机、请求持久化、会话身份认证与全链路加密、协议边界、自动测试/CI、样例级 Profile/Chat/Voice/Diagnostics、生产级实时音视频。
+> **未完成：** 两机完整回归、稳定 BLE 状态机、请求持久化、会话身份认证与全链路加密、Phase 2 真机截图验收、自动测试 CI、生产级实时音视频。
 > **已舍弃或暂停：** 旧固定 host/client 普通用户流程、预先创建 Wi‑Fi Direct 群、`startDualPresence`、name 作为身份、Profile 大媒体 base64/大 BLE、PROFILE_CHUNK、UDP 实时音视频、Tinder 单人卡片栈、当前阶段的 iOS/HarmonyOS 实施。具体起始时间见本文“已舍弃与暂停”。
 
 ## 1. 本文如何处理两份回答的差异
@@ -37,13 +38,13 @@
 | Presence lifecycle | 部分完成 | 已成为前台服务并移除 20 秒无条件重建；现按启动失败/超时或完整 Profile GATT 会话结束恢复一次，已有单扫描租约，但仍缺缓存事件流、Bluetooth 状态恢复与两机稳定性验收 |
 | Connection recovery | 部分完成 | direct flow 有 token/watchdog/90 秒预算；尚无统一状态机、持久请求和完整可取消错误模型 |
 | Image safety/EXIF/zoom | 代码层面大部分完成 | 已 bounds-first 采样、AndroidX ExifInterface、fit-center/缩放和 accessibility click；仍缺两机回归/显式无障碍 close 控件 |
-| Radar 6–8 人、稳定位置、fallback | 大部分完成 | 当前最多 8 人、稳定排布、无头像显示首字符、stale eviction；缺样例底部选中资料卡和 `+N` |
-| Peer/Profile visual parity | 未完成 | 我的编辑页部分接近；他人 Profile 仍是通用 ProfileCard，不是样例 hero/chips/green-flags 内容流 |
-| Voice playback | 部分完成 | 暂停/继续/进度/重播已有；波形仍由文件路径 hash 生成，不是真实 amplitude |
-| Diagnostics consolidation | 未完成 | 设置仍先选择 Host/Client 两套旧控制台 |
+| Radar 6–8 人、稳定位置、fallback | 代码完成，待真机 | selected card、按人 loading/failure/retry 和 `+N` 已实现；两机无法自然制造 9 人场景，仍缺渲染 fixture/截图 |
+| Peer/Profile visual parity | 代码完成，待真机 | 已有 hero/chips/prompt/media 内容流、渐进状态、Owner preview 和按容器宽度网格；仍缺 K70/Mi10 截图验收 |
+| Voice playback | 大部分完成 | 暂停/继续/进度/重播与真实 recorder amplitude waveform 已有；仍缺 scrub、倍速、audio focus/route 与录音锁定反馈 |
+| Diagnostics consolidation | 代码完成，待真机 | 设置直达统一控制台，含传输 selector、live link、capability、records、安全 export、version/Git/device；真实测试记录仍待两机验证 |
 | Lint gate | 已清零 | `e571d18` 的全新报告为 0 errors / 0 warnings；依赖版本检查有 Phase 4 显式策略，adaptive-icon 例外按路径限定 |
-| Automated tests/CI | 部分完成 | 当前 30 个 JVM tests（protocol/bounds/schema/profile/lifecycle）；仍无 instrumentation tests 和 CI |
-| Source-control cleanup | 已固定基线 | Phase 0 已用备份分支和分类 commits 固定原脏树；当前 Phase 1 工作在独立分支，用户的 `doc/ADB_DEVICE_WORKFLOW.md` 保持未跟踪且未被改动 |
+| Automated tests/CI | 部分完成 | 当前 41 个 JVM tests（protocol/bounds/schema/profile/lifecycle/UI policy/waveform/diagnostics export）；仍无 instrumentation tests 和 CI |
+| Source-control cleanup | 已固定基线 | Phase 0 已用备份分支和分类 commits 固定原脏树；当前 Phase 2 工作在 `phase2/core-ui`，用户的 `doc/ADB_DEVICE_WORKFLOW.md` 保持未跟踪且未被改动 |
 
 ## 2. 唯一真实硬件范围
 
@@ -62,14 +63,14 @@
 
 ## 3. 当前构建与仓库基线
 
-2026-07-16 在 `phase1/ble-lifecycle-lint` / `e571d18` 从 clean 输出重新运行：
+2026-07-16 在 `phase2/core-ui` / `0941a8b` 从 clean 输出重新运行：
 
 ```bash
 ./gradlew clean testDebugUnitTest assembleDebug lintDebug --continue
 ```
 
-结果为 30 tests 全通过、assemble 成功、lint 0 errors / 0 warnings；APK SHA-256 与完整记录见
-[PHASE1_BLE_LIFECYCLE_LINT.md](PHASE1_BLE_LIFECYCLE_LINT.md)。下方 2026-07-15 数据保留为审计历史快照。
+结果为 41 tests 全通过、assemble 成功、lint 0 errors / 0 warnings、Kotlin 源码编译无 warning；APK SHA-256 与完整记录见
+[PHASE2_CORE_UI.md](PHASE2_CORE_UI.md)。下方 2026-07-15 数据保留为审计历史快照。
 
 2026-07-15 在 Mac 重新运行：
 
@@ -147,10 +148,11 @@
 | 身份 | stable peerId | legacy nickname substring fallback、session/auth identity |
 | Consent | 前台确认页、后台通知、nonce | 通知丢 BLE address、固定 notification id、多请求队列、进程死亡恢复 |
 | 配对安全 | BLE ECDH/AES-GCM、client pairing code | host clean UI 不显示 code；无实际双端核对；TCP 未加密/认证 |
-| Profile | 编辑能力丰富、文件化媒体 | 他人资料样例级视觉、Preview as others see me、容器宽度、加载/失败状态 |
-| Radar | 多头像、去重、stale eviction | 底部选中卡、`+N`、按人显示加载/重试、超过 8 人策略 |
-| Chat | 基本消息和媒体 | delivered/failed/retry、日期/unread、后台通知、持久会话、控制帧优先级 |
-| Voice | 暂停/继续/进度 | 真实 amplitude、scrub、倍速、audio focus/route、录音取消锁定 |
+| Profile | 文件化媒体、样例 hero/chips/content、Owner preview、容器自适应网格 | K70/Mi10 渐进头像/媒体截图验收 |
+| Radar | 多头像、去重、stale eviction、selected card、loading/retry、`+N` policy | `+N` 渲染 fixture、两机截图与 clone 回归 |
+| Chat | 基本消息/媒体、紧凑 header/composer、连接恢复 banner | delivered/failed/retry、日期/unread、后台通知、持久会话、控制帧优先级 |
+| Voice | 暂停/继续/进度/重播、真实 amplitude metadata/waveform | scrub、倍速、audio focus/route、录音取消锁定 |
+| Diagnostics | 单一控制台、两传输 selector、link/capability/records、安全 export、Git/device | 两机吞吐记录和 export 内容验收 |
 | Moderation | 关键词/NFKC、肤色启发式、视频三帧、音频格式检查 | 真实 NLP/NSFW/ASR；当前 UI 不能宣称 AI 或完整安全保护 |
 | Calls | 双向原型与基础 stats | codec/jitter/FEC/heartbeat/congestion、mute/flip camera、超时、安全媒体会话 |
 | Wi‑Fi restore | release binding/reconnect 尝试 | Android/OEM 无法保证无感恢复，需要准确 UI 和两机记录 |
@@ -167,7 +169,7 @@
 - control/chat/file 优先级或分通道；当前单 sendExecutor 可让大 Profile 视频阻塞文字和挂断。
 - 进程死亡后的文件续传、pending request 和 chat/session 恢复。
 - 单元测试、协议 parser/fuzz tests、instrumentation tests、CI。
-- 样例级 Peer Profile、Chat、真实语音波形和统一 Diagnostics。
+- Phase 2 样例 UI 的 K70/Mi10 逐屏截图、真实麦克风波形和 Diagnostics 双机验收。
 - 生产级实时音视频。
 - 完整 accessibility、200% 字体、横屏/分屏、TalkBack、RTL 和资源清理。
 - Release signing/R8、debug applicationId 区分、dependency locking、可复现发布与版本升级规则（`versionCode = 1` / `versionName = "0.1"` 已存在，缺的是发布流程而非版本字段）。
@@ -236,48 +238,49 @@ Phase 1 首批纯防御 diff 已移除通用 `MAX_PAYLOAD = 256 MB`，并消除�
 
 ### P1.1 Peer Profile
 
-当前 `PeerDetailActivity` 只是把 `ProfileCard` 插入全屏 ScrollView；仍是 220dp avatar + 居中姓名 + 180dp 媒体块的通用详情页。
+`0941a8b` 的代码层已完成下列样例结构；K70/Mi10 渐进刷新与逐屏截图仍待验收：
 
 目标按用户样例实现：
 
-- 全宽 hero cover、底部渐变和 name/age overlay。
-- ABOUT ME。
-- occupation/education/location chips。
-- green flags/prompt 强调卡。
-- 图片、视频、prompt 交替的长内容流。
-- edge-to-edge bottom action。
-- 加载、缩略图升级、视频未到达、失败重试都有占位状态。
+- [x] 全宽 hero cover、底部渐变和 name/age overlay。
+- [x] ABOUT ME。
+- [x] occupation/education/location/interests chips。
+- [x] prompt 强调卡。
+- [x] 图片、视频、prompt 交替的长内容流。
+- [x] edge-to-edge bottom action。
+- [~] 加载、缩略图升级、视频未到达和失败占位已有；BLE/Chat 两机渐进刷新仍待验收。
 
-Owner Profile 编辑页保留 Vitals/双列媒体/Prompt，但 grid 宽度应按实际容器测量，并增加 “Preview as others see me”。
+Owner Profile 编辑页已保留 Vitals/双列媒体/Prompt，grid 按实际容器宽度重排，并增加
+“Preview as others see me”。
 
 ### P1.2 Nearby Radar
 
 保留多头像雷达，不恢复旧列表或单人卡片栈。补齐：
 
-- 样例底部 selected-person summary + Say hi。
-- 每个 peer 的 loading/error/retry。
-- 超过 8 人时 `+N` 或分页，而不是状态显示人数与可见头像不一致。
-- 不展示伪精确距离；说明位置是隐私友好的视觉排布。
+- [x] 样例底部 selected-person summary + Say hi。
+- [x] 每个 peer 的 loading/error/retry。
+- [x] 超过 8 人时保留最后一格为 `+N`，人数与可见头像口径一致。
+- [x] 不展示伪精确距离；位置只是隐私友好的视觉排布。
 - 同一 stable peerId 的地址变化不得形成 clone。
 
 ### P1.3 Chat、照片与 Voice
 
-- Header 将实时语音/视频收进右侧图标或菜单，不再额外占一整行。
-- Composer 合并为单行输入 + `+` attachment panel；发送键按输入状态出现。
-- 补 sending/delivered/failed/retry、连接中断 banner、日期分隔和 transfer progress。
+- [x] Header 将实时语音/视频收进右侧图标，不再额外占一整行。
+- [x] Composer 合并为单行输入 + `+` attachment panel；发送键按输入状态出现。
+- [~] 连接中断 banner 和既有 transfer progress 已有；sending/delivered/failed/retry、日期分隔仍缺。
 - 照片 viewer 增加明确 close 控件、TalkBack/performClick，并在两机上验证竖/横/EXIF/长图。
-- 录音时生成归一化 amplitude peaks，随 voice metadata 发送；停止使用 path hash 伪波形。
+- [x] 录音时生成最多 48 个归一化 amplitude peaks，经 feature 协商随 voice metadata 发送；已停止 path hash 伪波形。
 - 增加 scrub、倍速、audio focus、耳机/蓝牙 route 和录音取消/锁定反馈。
 
 ### P1.4 Diagnostics
 
-把 Host/Client picker 合并成样例中的单一控制台：
+Host/Client picker 已合并成单一控制台；下列为代码完成、真机数据待验收：
 
-- Wi‑Fi Direct / Google Nearby segmented control。
-- Live signal、throughput、capability、records、export。
-- app version、Git SHA、设备/ROM 信息。
-- 导出前移除 SSID、passphrase、key、完整 peerId 和 Profile 内容。
-- 原始 IP/日志/调试选项只在 debug build 或隐藏 DEV 模式可见。
+- [x] Wi‑Fi Direct / Google Nearby segmented control。
+- [x] Live link/signal、throughput records、capability、export。
+- [x] app version、Git SHA、设备/ROM 信息。
+- [x] 导出不包含 SSID、passphrase、key、完整 peerId、Profile 内容或自由备注。
+- [x] 原始 IP/日志/调试工具只在 debug build 可见。
 
 ### P1.5 Privacy、Safety 与状态诚实
 
@@ -347,11 +350,12 @@ Owner Profile 编辑页保留 Vitals/双列媒体/Prompt，但 grid 宽度应按
 
 ### Phase 2：核心样例 UI
 
-- Peer Profile。
-- Radar selected card。
-- Chat header/composer。
-- 真实 Voice waveform。
-- Unified Diagnostics。
+- [x] Peer Profile（代码）。
+- [x] Radar selected card（代码）。
+- [x] Chat header/composer（代码）。
+- [x] 真实 Voice waveform（代码/单测）。
+- [x] Unified Diagnostics（代码/安全 export 单测）。
+- [ ] K70/Mi10 交换角色逐屏截图和真机交互验收。
 
 完成定义：在两台手机上按用户样例逐屏截图对照，主要层级、尺寸、状态和交互一致。
 
