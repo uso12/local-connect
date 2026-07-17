@@ -13,6 +13,13 @@ object BleConstants {
      */
     const val IDENTITY_MANUFACTURER_ID = 0xFFFF
 
+    /**
+     * Minimal [role + peerId] carried in the primary advertisement. OEM scanners sometimes report
+     * the primary packet without its scan response; this routing payload still lets a direct flow
+     * distinguish Presence from Host and select the exact peer without waiting for a re-broadcast.
+     */
+    const val ROUTING_MANUFACTURER_ID = 0xFFFE
+
     /** 只读特征：返回入群凭据 JSON {ssid, pass, ip, name} */
     val CRED_CHAR_UUID: UUID = UUID.fromString("c0de0002-1c0a-4b5e-9d2a-3c4d5e6f7a8b")
 

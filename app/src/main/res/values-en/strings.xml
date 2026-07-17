@@ -458,6 +458,10 @@
     <string name="direct_status_searching">Looking for them…</string>
     <string name="direct_status_reading">Reading connection credentials…</string>
     <string name="direct_status_waiting">Not ready yet · still waiting…</string>
+    <string name="direct_status_joining_wifi">Credentials verified · allow the direct network in the system dialog…</string>
+    <string name="direct_status_verifying_route">Direct network joined · checking the host route…</string>
+    <string name="direct_status_join_failed">Could not join the direct network · returning to radar</string>
+    <string name="direct_cancel">Cancel connection</string>
     <string name="direct_failed_back">Couldn\'t connect. Make sure they\'re on the radar screen with Discoverable on, then try again</string>
     <string name="onboard_sub">Fully offline nearby connections need these permissions to work</string>
     <string name="onboard_perm_nearby_title">Nearby devices (Bluetooth)</string>

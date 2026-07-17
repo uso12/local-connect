@@ -466,6 +466,10 @@
     <string name="direct_status_searching">正在寻找对方…</string>
     <string name="direct_status_reading">正在读取连接凭据…</string>
     <string name="direct_status_waiting">对方尚未就绪 · 继续等待…</string>
+    <string name="direct_status_joining_wifi">凭据已验证 · 请在系统弹窗允许加入直连网络…</string>
+    <string name="direct_status_verifying_route">已加入直连网络 · 正在校验主机链路…</string>
+    <string name="direct_status_join_failed">系统未能加入直连网络 · 即将返回雷达</string>
+    <string name="direct_cancel">取消连接</string>
     <string name="direct_failed_back">没连上。请确认对方在雷达页并已开“可被发现”，再试一次</string>
     <string name="onboard_sub">完全离线的近场连接，需要以下权限才能工作</string>
     <string name="onboard_perm_nearby_title">附近设备（蓝牙）</string>

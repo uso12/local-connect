@@ -116,6 +116,15 @@
             android:textColor="@color/grey_1"
             android:textSize="12sp" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/ceremonyCancel"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/direct_cancel"
+            android:textColor="@color/grey_1" />
+
         <Space
             android:layout_width="match_parent"
             android:layout_height="0dp"

@@ -113,9 +113,15 @@ class BleScanner(
                 // Scan responses (which carry id+name) are occasionally missed — report empty
                 // fields then, never a placeholder: fabricated names used to clone radar entries.
                 val record = result.scanRecord
-                val payload = record?.getManufacturerSpecificData(BleConstants.IDENTITY_MANUFACTURER_ID)
+                val fullIdentity = record?.getManufacturerSpecificData(BleConstants.IDENTITY_MANUFACTURER_ID)
                     ?: record?.getServiceData(ParcelUuid(BleConstants.SERVICE_UUID))
-                val info = PeerIdentity.unpack(payload)
+                val info = if (fullIdentity != null) {
+                    PeerIdentity.unpack(fullIdentity)
+                } else {
+                    PeerIdentity.unpackRouting(
+                        record?.getManufacturerSpecificData(BleConstants.ROUTING_MANUFACTURER_ID),
+                    )
+                }
                 onFound(NearbyHost(info.name, info.peerId, info.role, result.rssi, result.device))
             }
 

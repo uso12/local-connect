@@ -217,6 +217,10 @@ class BleHostAdvertiser(
             .build()
         val data = AdvertiseData.Builder()
             .addServiceUuid(ParcelUuid(BleConstants.SERVICE_UUID))
+            .addManufacturerData(
+                BleConstants.ROUTING_MANUFACTURER_ID,
+                PeerIdentity.packRouting(context, PeerIdentity.Role.HOST),
+            )
             .setIncludeDeviceName(false)
             .build()
         val identity = PeerIdentity.pack(context, displayName, PeerIdentity.Role.HOST)

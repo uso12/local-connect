@@ -179,6 +179,10 @@ class BlePresenceAdvertiser(
             .build()
         val data = AdvertiseData.Builder()
             .addServiceUuid(ParcelUuid(BleConstants.SERVICE_UUID))
+            .addManufacturerData(
+                BleConstants.ROUTING_MANUFACTURER_ID,
+                PeerIdentity.packRouting(context, PeerIdentity.Role.PRESENCE),
+            )
             .setIncludeDeviceName(false)
             .build()
         val identity = PeerIdentity.pack(context, displayName, PeerIdentity.Role.PRESENCE)

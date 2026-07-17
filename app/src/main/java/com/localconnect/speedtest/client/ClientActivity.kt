@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -198,6 +199,7 @@ class ClientActivity : LocalizedActivity() {
 
     /** 加入主机成功后：填 IP、启动信令通道（用于进聊天互相通知）。 */
     private fun onHostReady(ip: String) {
+        if (ceremonyView != null) logDirectState("host_route_ready")
         binding.editIp.setText(ip)
         if (ip.isBlank() || ip.startsWith("Nearby")) return
         signalChannel?.stop()
@@ -382,6 +384,7 @@ class ClientActivity : LocalizedActivity() {
         // Ceremony goes up right away — the code cells fill in once credentials arrive, and the
         // peer still has to accept our request on their side during the first steps.
         showCeremony(null)
+        logDirectState("started")
         sendHostRequest()
     }
 
@@ -458,6 +461,8 @@ class ClientActivity : LocalizedActivity() {
     }
 
     private fun directFailed() {
+        if (isFinishing || isDestroyed) return
+        logDirectState("failed")
         directToken++
         com.localconnect.speedtest.ble.HostRequestRouter.unregister(crossedRequestHandler)
         hideCeremony()
@@ -465,6 +470,21 @@ class ClientActivity : LocalizedActivity() {
         // phone undiscoverable too, which is how both sides end up as ghosts to each other.
         Toast.makeText(this, R.string.direct_failed_back, Toast.LENGTH_LONG).show()
         finish()
+    }
+
+    private fun cancelDirectConnect() {
+        if (isFinishing || isDestroyed) return
+        logDirectState("cancelled")
+        directToken++
+        com.localconnect.speedtest.ble.HostRequestRouter.unregister(crossedRequestHandler)
+        hideCeremony()
+        finish()
+    }
+
+    private fun logDirectState(state: String) {
+        val elapsed = (DIRECT_TOTAL_BUDGET_MS - (directDeadline - System.currentTimeMillis()))
+            .coerceAtLeast(0L)
+        Log.i(DIRECT_TAG, "state=$state elapsedMs=$elapsed")
     }
 
     private fun directExpired(): Boolean {
@@ -477,6 +497,7 @@ class ClientActivity : LocalizedActivity() {
         if (directExpired()) return
         val device = directDevice ?: return directFailed()
         val token = ++directToken
+        logDirectState("requesting_presence")
         setCeremonyStatus(getString(R.string.direct_status_requesting))
         signalHandler.postDelayed({
             if (token == directToken) {
@@ -491,6 +512,7 @@ class ClientActivity : LocalizedActivity() {
                 if (token != directToken) return@runOnUiThread
                 directToken++
                 if (ok) {
+                    logDirectState("request_delivered")
                     // Delivered. Give the peer a moment to read + accept, then look for their group.
                     setCeremonyStatus(getString(R.string.direct_status_request_sent))
                     signalHandler.postDelayed({ pollHostCredentials() }, 2_000)
@@ -503,6 +525,7 @@ class ClientActivity : LocalizedActivity() {
 
     private fun pollHostCredentials() {
         if (directExpired()) return
+        logDirectState("searching_host")
         // Scan-first: when the peer accepts, they re-advertise as the host — usually under a NEW
         // address. Resolving by name each round means we never poll a dead address.
         rescanDirectTarget(PeerIdentity.Role.HOST) { fetchDirectCredentials() }
@@ -512,6 +535,7 @@ class ClientActivity : LocalizedActivity() {
         if (directExpired()) return
         val device = directDevice ?: return directFailed()
         val token = ++directToken
+        logDirectState("reading_credentials")
         setCeremonyStatus(getString(R.string.direct_status_reading))
         signalHandler.postDelayed({
             if (token == directToken) {
@@ -536,6 +560,7 @@ class ClientActivity : LocalizedActivity() {
                 }
                 sessionPorts = info.ports
                 updateCeremonyCode(info.pairingCode)
+                logDirectState("credentials_ready")
                 joinWithCredentials(info.ssid!!, info.pass!!, info.ip ?: WifiDirectTransport.GROUP_OWNER_IP)
             }
         }
@@ -838,16 +863,19 @@ class ClientActivity : LocalizedActivity() {
         val v = layoutInflater.inflate(R.layout.layout_connecting, root, false)
         ceremonyView = v
         root.addView(v)
+        v.findViewById<View>(R.id.ceremonyCancel).setOnClickListener { cancelDirectConnect() }
 
         fillCodeCells(v.findViewById(R.id.codeCells), pairingCode)
         setStep(v.findViewById(R.id.stepFound), R.string.connecting_step_found, R.string.connecting_step_found_sub, StepState.DONE)
         setStep(v.findViewById(R.id.stepSecure), R.string.connecting_step_secure, R.string.connecting_step_secure_sub, StepState.ACTIVE)
         setStep(v.findViewById(R.id.stepLink), R.string.connecting_step_link, R.string.connecting_step_link_sub, StepState.PENDING)
 
-        // Safety: if the join never completes, don't strand the user on the overlay. Generous
-        // because the direct flow includes the peer manually accepting our request first
-        // (kept just past the 90s direct-connect budget, which reports failure itself).
-        v.postDelayed({ if (ceremonyView === v && !launchedChat) hideCeremony() }, 100_000)
+        // Safety: never leave a live-looking full-screen overlay after every underlying operation
+        // has timed out. Return to radar so Presence advertising is restored and retry is possible.
+        v.postDelayed(
+            { if (ceremonyView === v && !launchedChat) directFailed() },
+            CONNECTING_OVERLAY_TIMEOUT_MS,
+        )
     }
 
     private fun fillCodeCells(cells: android.widget.LinearLayout, pairingCode: String?) {
@@ -928,6 +956,7 @@ class ClientActivity : LocalizedActivity() {
         wifiDirect?.stop()
         wifiDirect = null
         val joiner = groupJoiner ?: GroupJoiner(this).also { groupJoiner = it }
+        setCeremonyStatus(getString(R.string.direct_status_joining_wifi))
         joiner.join(
             ssid = ssid,
             passphrase = pass,
@@ -935,6 +964,29 @@ class ClientActivity : LocalizedActivity() {
             speedPort = sessionPorts.speedPort,
             onLog = { msg -> runOnUiThread { binding.textConnStatus.text = msg } },
             onReady = { ip -> runOnUiThread { onHostReady(ip) } },
+            onState = { state ->
+                runOnUiThread {
+                    when (state) {
+                        GroupJoiner.JoinState.WAITING_FOR_SYSTEM -> {
+                            logDirectState("waiting_for_system_join")
+                            setCeremonyStatus(getString(R.string.direct_status_joining_wifi))
+                        }
+                        GroupJoiner.JoinState.VERIFYING_ROUTE -> {
+                            logDirectState("verifying_route")
+                            setCeremonyStatus(getString(R.string.direct_status_verifying_route))
+                        }
+                        GroupJoiner.JoinState.UNAVAILABLE,
+                        GroupJoiner.JoinState.LOST,
+                        -> {
+                            logDirectState(
+                                if (state == GroupJoiner.JoinState.LOST) "network_lost" else "join_unavailable",
+                            )
+                            setCeremonyStatus(getString(R.string.direct_status_join_failed))
+                            binding.root.postDelayed({ if (!launchedChat) directFailed() }, 700)
+                        }
+                    }
+                }
+            },
         )
     }
 
@@ -1279,9 +1331,11 @@ private const val PROFILE_FETCH_TIMEOUT_MS = 25_000L
 private const val PROXIMITY_ALPHA = 0.35
 
 /** Direct-connect polling: total budget covers the peer reading + accepting the request. */
-private const val DIRECT_TOTAL_BUDGET_MS = 90_000L
+private const val DIRECT_TOTAL_BUDGET_MS = 45_000L
 private const val DIRECT_RETRY_MS = 1_500L
-private const val DIRECT_RESCAN_MS = 4_000L
-private const val DIRECT_OP_TIMEOUT_MS = 10_000L
-private const val DIRECT_FETCH_TIMEOUT_MS = 15_000L
+private const val DIRECT_RESCAN_MS = 3_000L
+private const val DIRECT_OP_TIMEOUT_MS = 8_000L
+private const val DIRECT_FETCH_TIMEOUT_MS = 10_000L
 private const val DIRECT_REQUEST_MAX_BYTES = 440
+private const val CONNECTING_OVERLAY_TIMEOUT_MS = 75_000L
+private const val DIRECT_TAG = "LocalConnect.Direct"

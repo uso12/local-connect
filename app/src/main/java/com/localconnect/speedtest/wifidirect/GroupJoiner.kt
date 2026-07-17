@@ -27,6 +27,13 @@ import kotlin.concurrent.thread
 @RequiresApi(Build.VERSION_CODES.Q)
 class GroupJoiner(private val context: Context) {
 
+    enum class JoinState {
+        WAITING_FOR_SYSTEM,
+        VERIFYING_ROUTE,
+        UNAVAILABLE,
+        LOST,
+    }
+
     private val cm = context.applicationContext
         .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var callback: ConnectivityManager.NetworkCallback? = null
@@ -41,11 +48,13 @@ class GroupJoiner(private val context: Context) {
         speedPort: Int = Protocol.TCP_PORT,
         onLog: (String) -> Unit,
         onReady: (String) -> Unit,
+        onState: (JoinState) -> Unit = {},
     ) {
         // A repeat join for the same SSID while the first is still pending would cancel the system
         // "choose a device" dialog ("the application has cancelled the request..."). Just wait.
         if (callback != null && pendingSsid == ssid) {
             onLog("Join for '$ssid' already pending; waiting for the system dialog.")
+            onState(JoinState.WAITING_FOR_SYSTEM)
             return
         }
         release(restoreWifi = false)
@@ -53,6 +62,7 @@ class GroupJoiner(private val context: Context) {
         restoreHelper = WifiRestoreHelper(context, onLog).also { it.rememberCurrentWifi() }
         onLog("Joining group '$ssid' as a regular Wi-Fi client " +
             "(no host-side confirmation needed)...")
+        onState(JoinState.WAITING_FOR_SYSTEM)
         val specifier = WifiNetworkSpecifier.Builder()
             .setSsid(ssid)
             .setWpa2Passphrase(passphrase)
@@ -68,6 +78,7 @@ class GroupJoiner(private val context: Context) {
                 pairNetwork = network
                 cm.bindProcessToNetwork(network)
                 onLog("Joined the host group. Checking TCP route to host...")
+                onState(JoinState.VERIFYING_ROUTE)
                 confirmHostRoute(network, hostIp, speedPort, onLog, onReady)
             }
 
@@ -75,6 +86,7 @@ class GroupJoiner(private val context: Context) {
                 pendingSsid = null
                 onLog("Group join failed / timed out. Confirm the host shows 'group created' " +
                     "and 'frequency 24xx MHz', then tap join again and accept the system dialog.")
+                onState(JoinState.UNAVAILABLE)
             }
 
             override fun onLost(network: Network) {
@@ -83,11 +95,19 @@ class GroupJoiner(private val context: Context) {
                     cm.bindProcessToNetwork(null)
                     onLog("Group network lost.")
                     restoreHelper?.restoreAfterPair()
+                    onState(JoinState.LOST)
                 }
             }
         }
         callback = cb
-        cm.requestNetwork(request, cb, JOIN_TIMEOUT_MS)
+        try {
+            cm.requestNetwork(request, cb, JOIN_TIMEOUT_MS)
+        } catch (e: Exception) {
+            callback = null
+            pendingSsid = null
+            onLog("Group join request failed: ${e.message ?: e.javaClass.simpleName}")
+            onState(JoinState.UNAVAILABLE)
+        }
     }
 
     fun release(restoreWifi: Boolean = true) {

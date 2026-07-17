@@ -36,4 +36,15 @@ class PeerIdentityTest {
             PeerIdentity.unpack(payload),
         )
     }
+
+    @Test
+    fun `primary routing hint identifies host without scan response`() {
+        val payload = PeerIdentity.packRouting("0102a0ff", PeerIdentity.Role.HOST)
+
+        assertEquals(5, payload.size)
+        assertEquals(
+            PeerIdentity.AdvInfo("0102a0ff", "", PeerIdentity.Role.HOST),
+            PeerIdentity.unpackRouting(payload),
+        )
+    }
 }

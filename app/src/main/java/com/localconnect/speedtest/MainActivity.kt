@@ -411,11 +411,29 @@ class MainActivity : LocalizedActivity() {
         // The radar is an invitation surface. A Host address serves one already-accepted request
         // and has no HOST_REQUEST characteristic, so showing it would create an unconnectable peer.
         if (host.role == PeerIdentity.Role.HOST) return
-        // Nameless results (missed scan response) keep an existing entry alive but never create or
-        // rename one — a fabricated placeholder name can't dedupe and used to clone bubbles.
+        // Nameless legacy results (missed scan response, no id) only keep an existing entry alive.
+        // A v2 primary routing packet has a stable id even without the scan response, so it can
+        // safely create one placeholder and immediately fetch the real profile/name.
         if (host.name.isBlank()) {
-            peers.values.firstOrNull { it.device.address == host.device.address }
-                ?.let { it.lastSeen = now; it.device = host.device }
+            val existing = host.peerId.takeIf { it.isNotBlank() }?.let(peers::get)
+                ?: peers.values.firstOrNull { it.device.address == host.device.address }
+            if (existing != null) {
+                existing.lastSeen = now
+                existing.device = host.device
+            } else if (host.peerId.isNotBlank()) {
+                val cached = profileCache[host.peerId]
+                peers[host.peerId] = Nearby(
+                    key = host.peerId,
+                    name = cached?.name ?: getString(R.string.profile_unknown_user),
+                    advName = "",
+                    peerId = host.peerId,
+                    device = host.device,
+                    avatar = cached?.avatar,
+                    previewJson = cached?.previewJson,
+                )
+                refreshRadar()
+            }
+            pumpAvatarFetch()
             return
         }
         // Keyed by the STABLE peerId when the peer advertises one: address rotation then lands on
@@ -515,7 +533,8 @@ class MainActivity : LocalizedActivity() {
                         if (p.name.isNotBlank()) next.name = p.name
                         next.avatar = p.avatarBitmap()
                     }
-                    profileCache[next.advName] = CachedProfile(next.name, json, next.avatar)
+                    profileCache[next.peerId.ifBlank { next.advName }] =
+                        CachedProfile(next.name, json, next.avatar)
                 } else {
                     // Failed (usually a GATT collision with the peer fetching us at the same moment).
                     // Back off with growing + jittered delay so both sides desynchronize, then retry.

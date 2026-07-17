@@ -57,6 +57,15 @@ object PeerIdentity {
     fun pack(context: Context, displayName: String, role: Role): ByteArray =
         pack(id(context), displayName, role)
 
+    fun packRouting(context: Context, role: Role): ByteArray = packRouting(id(context), role)
+
+    /** Five-byte primary-packet routing hint; format is selected by ROUTING_MANUFACTURER_ID. */
+    internal fun packRouting(peerId: String, role: Role): ByteArray {
+        val idBytes = hexToBytes(peerId)
+        require(idBytes.size == ID_BYTES) { "peerId must be 4 bytes" }
+        return byteArrayOf(role.wireValue) + idBytes
+    }
+
     internal fun pack(peerId: String, displayName: String, role: Role): ByteArray {
         val idBytes = hexToBytes(peerId)
         require(idBytes.size == ID_BYTES) { "peerId must be 4 bytes" }
@@ -80,6 +89,12 @@ object PeerIdentity {
             return AdvInfo(idHex, name, Role.UNKNOWN)
         }
         return AdvInfo("", String(payload, Charsets.UTF_8), Role.UNKNOWN)
+    }
+
+    fun unpackRouting(payload: ByteArray?): AdvInfo {
+        if (payload == null || payload.size != 1 + ID_BYTES) return AdvInfo("", "", Role.UNKNOWN)
+        val idHex = payload.copyOfRange(1, 1 + ID_BYTES).joinToString("") { "%02x".format(it) }
+        return AdvInfo(idHex, "", Role.fromWire(payload[0]))
     }
 
     fun hexToBytes(hex: String): ByteArray =
