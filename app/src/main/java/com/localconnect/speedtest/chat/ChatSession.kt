@@ -93,6 +93,7 @@ class ChatSession(
     private val pendingFiles = mutableMapOf<String, PendingFile>()
     private val completedIncomingFiles = Collections.synchronizedSet(mutableSetOf<String>())
     private val outgoingFiles = Collections.synchronizedMap(mutableMapOf<String, OutgoingFile>())
+    private val ledger = TransferLedger.get(context)
     private val helloLock = Object()
 
     @Volatile
@@ -103,8 +104,56 @@ class ChatSession(
     fun start() {
         if (running) return
         running = true
+        ledger.sweep(context.cacheDir)
+        restoreFromLedger()
         thread(name = "chat-session", isDaemon = true) {
             if (isHost) hostLoop() else clientLoop()
+        }
+    }
+
+    /**
+     * Rehydrate transfer state written before a process death. Incoming partials are safe to
+     * restore unconditionally — the REQUEST we send is ignored by a sender that never offered
+     * that fileId. Outgoing records are restored for profile media only: the session has no peer
+     * identity yet, and a chat file recorded before the restart must not auto-replay to whoever
+     * connects next.
+     */
+    private fun restoreFromLedger() {
+        ledger.completedIds().forEach { completedIncomingFiles.add(it) }
+        ledger.incomingRecords().forEach { rec ->
+            val file = File(rec.path)
+            if (file.exists()) {
+                pendingFiles[rec.fileId] = PendingFile(
+                    file = file,
+                    kind = rec.kind,
+                    total = rec.total,
+                    sha256 = rec.sha256,
+                    durationMs = rec.durationMs,
+                    purpose = rec.purpose,
+                    mediaId = rec.mediaId,
+                    waveform = rec.waveform,
+                )
+            } else {
+                ledger.forgetIncoming(rec.fileId)
+            }
+        }
+        ledger.outgoingRecords().forEach { rec ->
+            val file = File(rec.path)
+            if (rec.purpose == PURPOSE_PROFILE && file.exists() && file.length() == rec.total) {
+                outgoingFiles[rec.fileId] = OutgoingFile(
+                    fileId = rec.fileId,
+                    kind = rec.kind,
+                    file = file,
+                    total = rec.total,
+                    sha256 = rec.sha256,
+                    durationMs = rec.durationMs,
+                    purpose = rec.purpose,
+                    mediaId = rec.mediaId,
+                    waveform = rec.waveform,
+                )
+            } else {
+                ledger.ackOutgoing(rec.fileId)
+            }
         }
     }
 
@@ -340,6 +389,7 @@ class ChatSession(
             }
             FILE_CMD_ACK -> {
                 outgoingFiles.remove(msg.fileId)
+                ledger.ackOutgoing(msg.fileId)
             }
         }
     }
@@ -405,19 +455,31 @@ class ChatSession(
             )
             return
         }
-        val pending = pendingFiles.getOrPut(header.fileId) {
-            PendingFile(
-                file = File(
-                    cacheDir,
-                    "${header.kind}-in-${System.currentTimeMillis()}-${header.fileId.take(8)}${extForKind(header.kind)}",
+        val pending = pendingFiles[header.fileId] ?: PendingFile(
+            // Partials stage in the persistent transfers dir so an interrupted file survives a
+            // process kill; the finished file moves into the session cache before dispatch.
+            file = ledger.partialFile(header.fileId, extForKind(header.kind)),
+            kind = header.kind,
+            total = header.total,
+            sha256 = header.sha256,
+            durationMs = header.durationMs,
+            purpose = header.purpose,
+            mediaId = header.mediaId,
+            waveform = header.waveform,
+        ).also { created ->
+            pendingFiles[header.fileId] = created
+            ledger.recordIncoming(
+                TransferLedger.IncomingRecord(
+                    fileId = header.fileId,
+                    path = created.file.path,
+                    kind = created.kind,
+                    total = created.total,
+                    sha256 = created.sha256,
+                    durationMs = created.durationMs,
+                    purpose = created.purpose,
+                    mediaId = created.mediaId,
+                    waveform = created.waveform,
                 ),
-                kind = header.kind,
-                total = header.total,
-                sha256 = header.sha256,
-                durationMs = header.durationMs,
-                purpose = header.purpose,
-                mediaId = header.mediaId,
-                waveform = header.waveform,
             )
         }
         if (pending.kind != header.kind || pending.total != header.total ||
@@ -458,21 +520,24 @@ class ChatSession(
             val actual = sha256Hex(pending.file)
             if (pending.sha256.isNotBlank() && actual != pending.sha256) {
                 pending.file.delete()
+                ledger.forgetIncoming(header.fileId)
                 listener.onState(context.getString(R.string.chat_file_checksum_failed, header.kind))
                 return
             }
             completedIncomingFiles.add(header.fileId)
+            ledger.markCompleted(header.fileId)
+            val delivered = moveIntoSessionCache(pending.file, header.fileId, pending.kind)
             if (pending.purpose == PURPOSE_PROFILE) {
-                listener.onProfileMedia(pending.mediaId, pending.file)
+                listener.onProfileMedia(pending.mediaId, delivered)
             } else {
                 when (pending.kind) {
                     FILE_KIND_VOICE -> listener.onVoice(
-                        pending.file,
+                        delivered,
                         pending.durationMs,
                         VoiceWaveform.decode(pending.waveform),
                     )
-                    FILE_KIND_IMAGE -> listener.onImage(pending.file)
-                    FILE_KIND_VIDEO -> listener.onVideo(pending.file)
+                    FILE_KIND_IMAGE -> listener.onImage(delivered)
+                    FILE_KIND_VIDEO -> listener.onVideo(delivered)
                     else -> throw IOException("unknown completed file kind")
                 }
             }
@@ -539,27 +604,44 @@ class ChatSession(
         writeFrame(ChatProtocol.TYPE_CALL_SIGNAL, signal.toByteArray(Charsets.UTF_8))
     }
 
-    fun sendVoice(file: File, durationMs: Int, waveform: FloatArray) = enqueueMedia {
-        if (peerSupports(FEATURE_FILE_CHUNK)) {
-            val encodedWaveform = if (peerSupports(FEATURE_VOICE_WAVEFORM)) {
-                VoiceWaveform.encode(waveform)
+    fun sendVoice(
+        file: File,
+        durationMs: Int,
+        waveform: FloatArray,
+        onDone: ((ok: Boolean, error: String?) -> Unit)? = null,
+    ) = enqueueMedia {
+        try {
+            if (peerSupports(FEATURE_FILE_CHUNK)) {
+                val encodedWaveform = if (peerSupports(FEATURE_VOICE_WAVEFORM)) {
+                    VoiceWaveform.encode(waveform)
+                } else {
+                    ""
+                }
+                val outgoing = newOutgoingFile(FILE_KIND_VOICE, file, durationMs, encodedWaveform)
+                writeFileChunks(outgoing, 0L, null)
             } else {
-                ""
+                val header = ByteBuffer.allocate(4).putInt(durationMs).array()
+                writeFileFrame(ChatProtocol.TYPE_VOICE, header, file)
             }
-            val outgoing = newOutgoingFile(FILE_KIND_VOICE, file, durationMs, encodedWaveform)
-            writeFileChunks(outgoing, 0L, null)
-        } else {
-            val header = ByteBuffer.allocate(4).putInt(durationMs).array()
-            writeFileFrame(ChatProtocol.TYPE_VOICE, header, file)
+            onDone?.invoke(true, null)
+        } catch (e: Exception) {
+            onDone?.invoke(false, e.message ?: e.javaClass.simpleName)
+            throw e
         }
     }
 
-    fun sendImage(file: File) = enqueueMedia {
-        if (peerSupports(FEATURE_FILE_CHUNK)) {
-            val outgoing = newOutgoingFile(FILE_KIND_IMAGE, file)
-            writeFileChunks(outgoing, 0L, null)
-        } else {
-            writeFileFrame(ChatProtocol.TYPE_IMAGE, null, file)
+    fun sendImage(file: File, onDone: ((ok: Boolean, error: String?) -> Unit)? = null) = enqueueMedia {
+        try {
+            if (peerSupports(FEATURE_FILE_CHUNK)) {
+                val outgoing = newOutgoingFile(FILE_KIND_IMAGE, file)
+                writeFileChunks(outgoing, 0L, null)
+            } else {
+                writeFileFrame(ChatProtocol.TYPE_IMAGE, null, file)
+            }
+            onDone?.invoke(true, null)
+        } catch (e: Exception) {
+            onDone?.invoke(false, e.message ?: e.javaClass.simpleName)
+            throw e
         }
     }
 
@@ -669,7 +751,22 @@ class ChatSession(
             purpose = purpose,
             mediaId = mediaId,
             waveform = waveform,
-        ).also { outgoingFiles[it.fileId] = it }
+        ).also {
+            outgoingFiles[it.fileId] = it
+            ledger.recordOutgoing(
+                TransferLedger.OutgoingRecord(
+                    fileId = it.fileId,
+                    kind = it.kind,
+                    path = it.file.path,
+                    total = it.total,
+                    sha256 = it.sha256,
+                    durationMs = it.durationMs,
+                    purpose = it.purpose,
+                    mediaId = it.mediaId,
+                    waveform = it.waveform,
+                ),
+            )
+        }
     }
 
     private fun writeFileChunks(
@@ -755,6 +852,21 @@ class ChatSession(
             }
             out.flush()
         }
+    }
+
+    /**
+     * A verified file leaves the persistent transfers dir for the session cache, keeping the
+     * documented privacy behaviour: completed chat media is deleted with the session on exit.
+     */
+    private fun moveIntoSessionCache(file: File, fileId: String, kind: String): File {
+        val target = File(
+            cacheDir,
+            "$kind-in-${System.currentTimeMillis()}-${fileId.take(8)}${extForKind(kind)}",
+        )
+        if (file.renameTo(target)) return target
+        return runCatching {
+            file.copyTo(target, overwrite = true).also { file.delete() }
+        }.getOrDefault(file)
     }
 
     private fun candidatePorts(): List<Int> =

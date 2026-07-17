@@ -307,9 +307,9 @@
     <string name="chat_peer_avatar_desc">对方头像</string>
     <string name="chat_waiting_peer">等待对方…</string>
     <string name="chat_connecting">正在建立连接…</string>
-    <string name="chat_audio_call">实时语音</string>
+    <string name="chat_audio_call">实时语音（实验）</string>
     <string name="chat_end_audio">结束语音</string>
-    <string name="chat_video_call">视频通话</string>
+    <string name="chat_video_call">视频通话（实验）</string>
     <string name="chat_end_video">结束视频</string>
     <string name="chat_remote_video_desc">远端视频</string>
     <string name="chat_local_video_desc">本地视频</string>
@@ -330,6 +330,7 @@
     <string name="chat_video_message">📹 视频消息 (%1$s MB)</string>
     <string name="chat_sending_progress">发送中 %1$d%%</string>
     <string name="chat_send_failed">❌ 发送失败：%1$s</string>
+    <string name="chat_retry">重试</string>
     <string name="unknown_reason">未知原因</string>
     <string name="chat_profile_required">请先在首页填写「我的主页」再进入聊天</string>
     <string name="chat_strict_on">严格模式已开启</string>

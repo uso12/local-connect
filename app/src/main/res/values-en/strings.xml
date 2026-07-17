@@ -299,9 +299,9 @@
     <string name="chat_peer_avatar_desc">Peer avatar</string>
     <string name="chat_waiting_peer">Waiting for peer…</string>
     <string name="chat_connecting">Connecting…</string>
-    <string name="chat_audio_call">Live voice</string>
+    <string name="chat_audio_call">Live voice (experimental)</string>
     <string name="chat_end_audio">End voice</string>
-    <string name="chat_video_call">Video call</string>
+    <string name="chat_video_call">Video call (experimental)</string>
     <string name="chat_end_video">End video</string>
     <string name="chat_remote_video_desc">Remote video</string>
     <string name="chat_local_video_desc">Local video</string>
@@ -322,6 +322,7 @@
     <string name="chat_video_message">📹 Video message (%1$s MB)</string>
     <string name="chat_sending_progress">sending %1$d%%</string>
     <string name="chat_send_failed">❌ send failed: %1$s</string>
+    <string name="chat_retry">Retry</string>
     <string name="unknown_reason">unknown reason</string>
     <string name="chat_profile_required">Fill “My Profile” on the home screen before entering chat.</string>
     <string name="chat_strict_on">Strict mode enabled</string>

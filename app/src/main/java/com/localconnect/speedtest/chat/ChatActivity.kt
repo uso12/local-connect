@@ -6,6 +6,9 @@ import android.app.Dialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
@@ -129,11 +132,27 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
                 toast(getString(R.string.chat_image_process_failed))
                 return@registerForActivityResult
             }
-            session?.sendImage(file)
+            deliverImage(file)
             addMessage(ChatMessage(
                 ChatMessage.DIR_OUT, ChatProtocol.TYPE_IMAGE, "", file, 0, now(),
             ))
         }
+
+    private fun deliverImage(file: File) {
+        session?.sendImage(file) { ok, error ->
+            if (!ok) runOnUiThread { offerResend(error) { deliverImage(file) } }
+        }
+    }
+
+    /** A failed media send keeps its source file in the session cache, so retry is one tap. */
+    private fun offerResend(error: String?, resend: () -> Unit) {
+        if (isFinishing || isDestroyed) return
+        MaterialAlertDialogBuilder(this)
+            .setMessage(getString(R.string.chat_send_failed, error ?: getString(R.string.unknown_reason)))
+            .setPositiveButton(R.string.chat_retry) { _, _ -> resend() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 
     private fun orientPickedBitmap(uri: android.net.Uri, bitmap: android.graphics.Bitmap): android.graphics.Bitmap {
         val orientation = runCatching {
@@ -181,6 +200,10 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             "$label · ${getString(R.string.chat_sending_progress, 0)}", file, 0, now(),
         ))
         val index = messages.size - 1
+        deliverVideo(file, index, label)
+    }
+
+    private fun deliverVideo(file: File, index: Int, label: String) {
         var lastPct = -1
         session?.sendVideo(
             file,
@@ -204,6 +227,15 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
                         }",
                     )
                     adapter.notifyItemChanged(index)
+                    if (!ok) {
+                        offerResend(error) {
+                            messages[index] = messages[index].copy(
+                                text = "$label · ${getString(R.string.chat_sending_progress, 0)}",
+                            )
+                            adapter.notifyItemChanged(index)
+                            deliverVideo(file, index, label)
+                        }
+                    }
                 }
             },
         )
@@ -706,12 +738,18 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             return
         }
         val waveform = VoiceWaveform.normalize(recordAmplitudeSamples)
-        session?.sendVoice(file, duration, waveform)
+        deliverVoice(file, duration, waveform)
         addMessage(ChatMessage(
             ChatMessage.DIR_OUT, ChatProtocol.TYPE_VOICE,
             getString(R.string.chat_voice_message, duration / 1000), file, duration, now(),
             waveform = waveform,
         ))
+    }
+
+    private fun deliverVoice(file: File, durationMs: Int, waveform: FloatArray) {
+        session?.sendVoice(file, durationMs, waveform) { ok, error ->
+            if (!ok) runOnUiThread { offerResend(error) { deliverVoice(file, durationMs, waveform) } }
+        }
     }
 
     // ---------- 播放 ----------
@@ -741,6 +779,36 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
     // ---------- 语音播放（波形进度）----------
 
     private var voicePlayingIndex = -1
+    private var voiceFocusRequest: AudioFocusRequest? = null
+
+    /** Voice notes take transient-duck focus; losing it (call, other media) stops playback. */
+    private fun requestVoiceFocus(): Boolean {
+        val am = getSystemService(AUDIO_SERVICE) as AudioManager
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener { change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS ||
+                    change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                ) {
+                    runOnUiThread { stopVoice() }
+                }
+            }
+            .build()
+        voiceFocusRequest = request
+        return am.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    private fun abandonVoiceFocus() {
+        voiceFocusRequest?.let {
+            (getSystemService(AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(it)
+        }
+        voiceFocusRequest = null
+    }
     private val voiceTick = object : Runnable {
         override fun run() {
             val p = player ?: return
@@ -764,9 +832,11 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             val progress = current.currentPosition.toFloat() / current.duration.coerceAtLeast(1)
             if (current.isPlaying) {
                 current.pause()
+                abandonVoiceFocus()
                 ampHandler.removeCallbacks(voiceTick)
                 adapter.setVoiceState(idx, progress, false)
             } else {
+                if (!requestVoiceFocus()) return
                 current.start()
                 ampHandler.post(voiceTick)
                 adapter.setVoiceState(idx, progress, true)
@@ -774,6 +844,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
             return
         }
         stopVoice()
+        if (!requestVoiceFocus()) return
         voicePlayingIndex = idx
         player = MediaPlayer().apply {
             setDataSource(file.absolutePath)
@@ -782,6 +853,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
                 voicePlayingIndex = -1
                 runCatching { it.release() }
                 player = null
+                abandonVoiceFocus()
                 adapter.setVoiceState(idx, 1f, false)   // rest at 100%, replayable
             }
             prepare()
@@ -797,6 +869,7 @@ class ChatActivity : LocalizedActivity(), ChatSession.Listener {
         voicePlayingIndex = -1
         runCatching { player?.release() }
         player = null
+        abandonVoiceFocus()
         if (idx >= 0) adapter.setVoiceState(-1, 0f, false)
     }
 
