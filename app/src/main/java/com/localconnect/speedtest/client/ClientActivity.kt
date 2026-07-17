@@ -513,9 +513,12 @@ class ClientActivity : LocalizedActivity() {
                 directToken++
                 if (ok) {
                     logDirectState("request_delivered")
-                    // Delivered. Give the peer a moment to read + accept, then look for their group.
+                    // Delivered. Start looking for their group right away — the scan-first poll is
+                    // harmless while they're still reading the request (no HOST advertisement yet
+                    // just re-arms the scan), and waiting here only added dead time when the peer
+                    // accepted quickly.
                     setCeremonyStatus(getString(R.string.direct_status_request_sent))
-                    signalHandler.postDelayed({ pollHostCredentials() }, 2_000)
+                    signalHandler.postDelayed({ pollHostCredentials() }, DIRECT_POST_REQUEST_MS)
                 } else {
                     rescanDirectTarget(PeerIdentity.Role.PRESENCE) { sendHostRequest() }
                 }
@@ -617,7 +620,10 @@ class ClientActivity : LocalizedActivity() {
                 } else {
                     // Not advertising at this moment (reviewing our request / switching to host
                     // mode). Rescan shortly rather than GATT-connecting a likely-dead address.
-                    signalHandler.postDelayed({ rescanDirectTarget(preferredRole, onResolved) }, 1_000)
+                    signalHandler.postDelayed(
+                        { rescanDirectTarget(preferredRole, onResolved) },
+                        DIRECT_RESCAN_IDLE_MS,
+                    )
                 }
             }
         }, DIRECT_RESCAN_MS)
@@ -1332,8 +1338,10 @@ private const val PROXIMITY_ALPHA = 0.35
 
 /** Direct-connect polling: total budget covers the peer reading + accepting the request. */
 private const val DIRECT_TOTAL_BUDGET_MS = 45_000L
-private const val DIRECT_RETRY_MS = 1_500L
+private const val DIRECT_RETRY_MS = 800L
 private const val DIRECT_RESCAN_MS = 3_000L
+private const val DIRECT_RESCAN_IDLE_MS = 400L
+private const val DIRECT_POST_REQUEST_MS = 400L
 private const val DIRECT_OP_TIMEOUT_MS = 8_000L
 private const val DIRECT_FETCH_TIMEOUT_MS = 10_000L
 private const val DIRECT_REQUEST_MAX_BYTES = 440
