@@ -21,7 +21,9 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
 import org.json.JSONObject
 
 /**
@@ -59,8 +61,11 @@ class ChatSession(
     private val serverSockets = Collections.synchronizedList(mutableListOf<ServerSocket>())
     private var socket: Socket? = null
     private var output: DataOutputStream? = null
+    /** Small interactive frames: profile shell, text, call signals and file control. */
     private val sendExecutor = Executors.newSingleThreadExecutor()
-    private val writeLock = Any()
+    /** Bulk file/profile bytes. writeFrame locks per chunk so control can interleave safely. */
+    private val mediaExecutor = Executors.newSingleThreadExecutor()
+    private val writeLock = ReentrantLock(true)
 
     private data class PendingFile(
         val file: File,
@@ -109,6 +114,7 @@ class ChatSession(
         serverSockets.clear()
         runCatching { socket?.close() }
         sendExecutor.shutdown()
+        mediaExecutor.shutdown()
     }
 
     /** 主机：常驻监听。对方离开后自动回到"等待下一次进入"。 */
@@ -319,7 +325,7 @@ class ChatSession(
             FILE_CMD_REQUEST -> {
                 val outgoing = outgoingFiles[msg.fileId] ?: return
                 if (msg.offset > outgoing.total) throw IOException("file resume offset is out of range")
-                sendExecutor.execute {
+                enqueueMedia {
                     runCatching { writeFileChunks(outgoing, msg.offset, null) }
                         .onFailure {
                             listener.onState(
@@ -352,7 +358,7 @@ class ChatSession(
 
     private fun resumeUnackedOutgoingFiles() {
         outgoingFiles.values.toList().forEach { outgoing ->
-            sendExecutor.execute {
+            enqueueMedia {
                 runCatching { writeFileChunks(outgoing, 0L, null) }
                     .onFailure {
                         listener.onState(
@@ -502,14 +508,26 @@ class ChatSession(
         // is stable, so reconnect resends dedupe and resume through the same FILE_CONTROL path.
         writeFrame(ChatProtocol.TYPE_PROFILE, profile.toJson().toByteArray(Charsets.UTF_8))
         if (!peerSupports(FEATURE_FILE_CHUNK)) return@enqueue
-        profile.allMedia().forEach { media ->
-            val path = media.localPath
-            if (media.mediaId.isBlank() || path.isBlank()) return@forEach
-            val file = File(path)
-            if (!file.exists() || file.length() == 0L) return@forEach
-            val kind = if (media.kind == com.localconnect.speedtest.model.ProfileMedia.KIND_VIDEO) FILE_KIND_VIDEO else FILE_KIND_IMAGE
-            val outgoing = newOutgoingFile(kind, file, purpose = PURPOSE_PROFILE, mediaId = media.mediaId)
-            writeFileChunks(outgoing, 0L, null)
+        // Queue full-resolution media only after the shell is on the wire, on the bulk lane. Text
+        // and call signals can now pass between 64 KiB chunks instead of waiting behind a video.
+        enqueueMedia {
+            profile.allMedia()
+                // Photos upgrade the visible card quickly; playable videos are the largest and
+                // intentionally trail them on the background lane.
+                .sortedBy { it.kind == com.localconnect.speedtest.model.ProfileMedia.KIND_VIDEO }
+                .forEach { media ->
+                val path = media.localPath
+                if (media.mediaId.isBlank() || path.isBlank()) return@forEach
+                val file = File(path)
+                if (!file.exists() || file.length() == 0L) return@forEach
+                val kind = if (media.kind == com.localconnect.speedtest.model.ProfileMedia.KIND_VIDEO) {
+                    FILE_KIND_VIDEO
+                } else {
+                    FILE_KIND_IMAGE
+                }
+                val outgoing = newOutgoingFile(kind, file, purpose = PURPOSE_PROFILE, mediaId = media.mediaId)
+                writeFileChunks(outgoing, 0L, null)
+            }
         }
     }
 
@@ -521,7 +539,7 @@ class ChatSession(
         writeFrame(ChatProtocol.TYPE_CALL_SIGNAL, signal.toByteArray(Charsets.UTF_8))
     }
 
-    fun sendVoice(file: File, durationMs: Int, waveform: FloatArray) = enqueue {
+    fun sendVoice(file: File, durationMs: Int, waveform: FloatArray) = enqueueMedia {
         if (peerSupports(FEATURE_FILE_CHUNK)) {
             val encodedWaveform = if (peerSupports(FEATURE_VOICE_WAVEFORM)) {
                 VoiceWaveform.encode(waveform)
@@ -536,7 +554,7 @@ class ChatSession(
         }
     }
 
-    fun sendImage(file: File) = enqueue {
+    fun sendImage(file: File) = enqueueMedia {
         if (peerSupports(FEATURE_FILE_CHUNK)) {
             val outgoing = newOutgoingFile(FILE_KIND_IMAGE, file)
             writeFileChunks(outgoing, 0L, null)
@@ -550,8 +568,8 @@ class ChatSession(
         onProgress: (sent: Long, total: Long) -> Unit,
         onDone: (ok: Boolean, error: String?) -> Unit,
     ) {
-        if (sendExecutor.isShutdown) return
-        sendExecutor.execute {
+        if (mediaExecutor.isShutdown) return
+        mediaExecutor.execute {
             try {
                 if (!connected) throw IOException(context.getString(R.string.chat_not_connected_peer))
                 if (peerSupports(FEATURE_FILE_CHUNK)) {
@@ -580,6 +598,19 @@ class ChatSession(
         }
     }
 
+    private fun enqueueMedia(block: () -> Unit) {
+        if (mediaExecutor.isShutdown) return
+        mediaExecutor.execute {
+            try {
+                block()
+            } catch (e: Exception) {
+                listener.onState(
+                    context.getString(R.string.chat_send_failed_state, e.message ?: e.javaClass.simpleName),
+                )
+            }
+        }
+    }
+
     private fun writeFrame(type: Byte, payload: ByteArray) {
         if (!ChatProtocol.isPayloadLengthValid(type, payload.size)) {
             throw IOException(
@@ -587,7 +618,7 @@ class ChatSession(
             )
         }
         val out = output ?: throw IOException(context.getString(R.string.chat_not_connected_yet))
-        synchronized(writeLock) {
+        writeLock.withLock {
             out.writeByte(type.toInt())
             out.writeInt(payload.size)
             out.write(payload)
@@ -703,7 +734,7 @@ class ChatSession(
                 ),
             )
         }
-        synchronized(writeLock) {
+        writeLock.withLock {
             out.writeByte(type.toInt())
             out.writeInt(payloadLength.toInt())
             header?.let { out.write(it) }
