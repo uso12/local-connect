@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import com.localconnect.speedtest.ble.BleScanner
+import com.localconnect.speedtest.ble.PeerIdentity
 import com.localconnect.speedtest.client.ClientActivity
 import com.localconnect.speedtest.databinding.ActivityMainBinding
 import com.localconnect.speedtest.host.HostActivity
@@ -407,10 +408,14 @@ class MainActivity : LocalizedActivity() {
 
     private fun onDeviceFound(host: BleScanner.NearbyHost) {
         val now = System.currentTimeMillis()
+        // The radar is an invitation surface. A Host address serves one already-accepted request
+        // and has no HOST_REQUEST characteristic, so showing it would create an unconnectable peer.
+        if (host.role == PeerIdentity.Role.HOST) return
         // Nameless results (missed scan response) keep an existing entry alive but never create or
         // rename one — a fabricated placeholder name can't dedupe and used to clone bubbles.
         if (host.name.isBlank()) {
-            peers[host.device.address]?.let { it.lastSeen = now; it.device = host.device }
+            peers.values.firstOrNull { it.device.address == host.device.address }
+                ?.let { it.lastSeen = now; it.device = host.device }
             return
         }
         // Keyed by the STABLE peerId when the peer advertises one: address rotation then lands on

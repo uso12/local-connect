@@ -6,6 +6,13 @@ object BleConstants {
     /** 广播过滤与 GATT 服务共用的自定义 128-bit UUID */
     val SERVICE_UUID: UUID = UUID.fromString("c0de0001-1c0a-4b5e-9d2a-3c4d5e6f7a8b")
 
+    /**
+     * App-internal discriminator for the compact identity bytes in scan response manufacturer
+     * data. Keeping the 128-bit service UUID out of scan response saves 16 bytes and prevents
+     * legacy advertisers from rejecting otherwise valid emoji/CJK display names as too large.
+     */
+    const val IDENTITY_MANUFACTURER_ID = 0xFFFF
+
     /** 只读特征：返回入群凭据 JSON {ssid, pass, ip, name} */
     val CRED_CHAR_UUID: UUID = UUID.fromString("c0de0002-1c0a-4b5e-9d2a-3c4d5e6f7a8b")
 
@@ -33,7 +40,7 @@ object BleConstants {
      */
     val HOST_REQUEST_CHAR_UUID: UUID = UUID.fromString("c0de0009-1c0a-4b5e-9d2a-3c4d5e6f7a8b")
 
-    /** ScanResponse ServiceData 里昵称的最大字节数（31B 预算内的安全值） */
+    /** Compact manufacturer-data identity payload里的昵称最大字节数。 */
     const val MAX_NAME_BYTES = 18
 
     /** CLIENT_KEY 写入的 v2 版式：[版本][8B 请求 nonce][X.509 公钥]，把凭据发放绑定到已同意的请求 */

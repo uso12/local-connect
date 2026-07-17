@@ -34,6 +34,7 @@ class BleHostAdvertiser(
     private var advertiser: BluetoothLeAdvertiser? = null
     private var advertiseCallback: AdvertiseCallback? = null
     private var gattServer: BluetoothGattServer? = null
+    private var pendingDisplayName: String? = null
 
     @Volatile
     private var credentialsJson: ByteArray = ByteArray(0)
@@ -105,6 +106,10 @@ class BleHostAdvertiser(
 
         try {
             gattServer = btManager.openGattServer(context.applicationContext, gattCallback)
+            if (gattServer == null) {
+                failStart("gatt_open_failed")
+                return
+            }
             val service = BluetoothGattService(
                 BleConstants.SERVICE_UUID,
                 BluetoothGattService.SERVICE_TYPE_PRIMARY,
@@ -158,40 +163,13 @@ class BleHostAdvertiser(
                     BluetoothGattCharacteristic.PERMISSION_READ,
                 )
             )
-            gattServer?.addService(service)
-
-            val leAdvertiser = adapter.bluetoothLeAdvertiser
-            if (leAdvertiser == null) {
-                Log.w(TAG, "advertiser role=host state=unavailable reason=no_peripheral_support")
-                onLog(context.getString(R.string.ble_peripheral_unsupported))
-                return
+            // Do not expose a connectable address until every credential/profile characteristic
+            // is registered. Some phones discover immediately and otherwise cache an empty service.
+            pendingDisplayName = displayName
+            if (!gattServer!!.addService(service)) {
+                pendingDisplayName = null
+                failStart("gatt_service_add_rejected")
             }
-            advertiser = leAdvertiser
-            val settings = AdvertiseSettings.Builder()
-                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
-                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
-                .setConnectable(true)
-                .build()
-            val data = AdvertiseData.Builder()
-                .addServiceUuid(ParcelUuid(BleConstants.SERVICE_UUID))
-                .setIncludeDeviceName(false)
-                .build()
-            val scanResponse = AdvertiseData.Builder()
-                .addServiceData(ParcelUuid(BleConstants.SERVICE_UUID), PeerIdentity.pack(context, displayName))
-                .build()
-            val cb = object : AdvertiseCallback() {
-                override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
-                    Log.i(TAG, "advertiser role=host state=started")
-                    onLog(context.getString(R.string.ble_advertising))
-                }
-
-                override fun onStartFailure(errorCode: Int) {
-                    Log.e(TAG, "advertiser role=host state=start_failed errorCode=$errorCode")
-                    onLog(context.getString(R.string.ble_advertise_failed, errorCode))
-                }
-            }
-            advertiseCallback = cb
-            leAdvertiser.startAdvertising(settings, data, scanResponse, cb)
         } catch (e: SecurityException) {
             Log.e(TAG, "advertiser role=host state=start_failed reason=permission")
             onLog(context.getString(R.string.ble_advertise_permission_missing, e.message ?: e.javaClass.simpleName))
@@ -206,6 +184,7 @@ class BleHostAdvertiser(
         } catch (_: Exception) {
         }
         advertiseCallback = null
+        pendingDisplayName = null
         try {
             gattServer?.close()
         } catch (_: Exception) {
@@ -217,7 +196,60 @@ class BleHostAdvertiser(
         if (wasStarted) Log.i(TAG, "advertiser role=host state=stopped")
     }
 
+    private fun failStart(reason: String) {
+        Log.e(TAG, "advertiser role=host state=start_failed reason=$reason")
+        onLog(context.getString(R.string.ble_advertise_failed, -1))
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startAdvertising(displayName: String) {
+        val leAdvertiser = btManager.adapter?.bluetoothLeAdvertiser
+        if (leAdvertiser == null) {
+            Log.w(TAG, "advertiser role=host state=unavailable reason=no_peripheral_support")
+            onLog(context.getString(R.string.ble_peripheral_unsupported))
+            return
+        }
+        advertiser = leAdvertiser
+        val settings = AdvertiseSettings.Builder()
+            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
+            .setConnectable(true)
+            .build()
+        val data = AdvertiseData.Builder()
+            .addServiceUuid(ParcelUuid(BleConstants.SERVICE_UUID))
+            .setIncludeDeviceName(false)
+            .build()
+        val identity = PeerIdentity.pack(context, displayName, PeerIdentity.Role.HOST)
+        val scanResponse = AdvertiseData.Builder()
+            .addManufacturerData(BleConstants.IDENTITY_MANUFACTURER_ID, identity)
+            .build()
+        val cb = object : AdvertiseCallback() {
+            override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
+                if (advertiseCallback !== this) return
+                Log.i(TAG, "advertiser role=host state=started identityBytes=${identity.size}")
+                onLog(context.getString(R.string.ble_advertising))
+            }
+
+            override fun onStartFailure(errorCode: Int) {
+                if (advertiseCallback !== this) return
+                Log.e(TAG, "advertiser role=host state=start_failed errorCode=$errorCode identityBytes=${identity.size}")
+                onLog(context.getString(R.string.ble_advertise_failed, errorCode))
+            }
+        }
+        advertiseCallback = cb
+        leAdvertiser.startAdvertising(settings, data, scanResponse, cb)
+    }
+
     private val gattCallback = object : BluetoothGattServerCallback() {
+        override fun onServiceAdded(status: Int, service: BluetoothGattService) {
+            if (service.uuid != BleConstants.SERVICE_UUID) return
+            val displayName = pendingDisplayName ?: return
+            pendingDisplayName = null
+            Log.i(TAG, "gatt role=host state=service_added status=$status")
+            if (status == BluetoothGatt.GATT_SUCCESS) startAdvertising(displayName)
+            else failStart("gatt_service_add_$status")
+        }
+
         @SuppressLint("MissingPermission")
         override fun onCharacteristicReadRequest(
             device: BluetoothDevice,

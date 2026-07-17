@@ -35,7 +35,13 @@ class BleScanner(
     private val onLog: (String) -> Unit,
 ) {
     /** [peerId]: stable install id from the advertisement ("" for legacy peers). */
-    data class NearbyHost(val name: String, val peerId: String, val rssi: Int, val device: BluetoothDevice)
+    data class NearbyHost(
+        val name: String,
+        val peerId: String,
+        val role: PeerIdentity.Role,
+        val rssi: Int,
+        val device: BluetoothDevice,
+    )
 
     /** 一次 GATT 会话读回的完整信息，任一字段可能为 null（对方版本旧或读取失败）。 */
     data class HostInfo(
@@ -106,10 +112,11 @@ class BleScanner(
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 // Scan responses (which carry id+name) are occasionally missed — report empty
                 // fields then, never a placeholder: fabricated names used to clone radar entries.
-                val payload = result.scanRecord
-                    ?.getServiceData(ParcelUuid(BleConstants.SERVICE_UUID))
+                val record = result.scanRecord
+                val payload = record?.getManufacturerSpecificData(BleConstants.IDENTITY_MANUFACTURER_ID)
+                    ?: record?.getServiceData(ParcelUuid(BleConstants.SERVICE_UUID))
                 val info = PeerIdentity.unpack(payload)
-                onFound(NearbyHost(info.name, info.peerId, result.rssi, result.device))
+                onFound(NearbyHost(info.name, info.peerId, info.role, result.rssi, result.device))
             }
 
             override fun onScanFailed(errorCode: Int) {

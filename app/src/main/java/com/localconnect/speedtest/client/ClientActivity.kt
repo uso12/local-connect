@@ -23,6 +23,7 @@ import com.localconnect.speedtest.diagnostics.DiagnosticsRecordStore
 import com.localconnect.speedtest.i18n.LocalizedActivity
 import com.localconnect.speedtest.model.TestRecord
 import com.localconnect.speedtest.ble.BleScanner
+import com.localconnect.speedtest.ble.PeerIdentity
 import com.localconnect.speedtest.chat.ChatActivity
 import com.localconnect.speedtest.chat.SignalChannel
 import com.localconnect.speedtest.nearby.NearbyTransport
@@ -482,7 +483,7 @@ class ClientActivity : LocalizedActivity() {
                 directToken++
                 bleScanner?.closeGatt()
                 // Request never landed (likely a dead rotated address) — find them again and retry.
-                rescanDirectTarget { sendHostRequest() }
+                rescanDirectTarget(PeerIdentity.Role.PRESENCE) { sendHostRequest() }
             }
         }, DIRECT_OP_TIMEOUT_MS)
         bleScanner?.requestHost(device, miniProfileJson()) { ok ->
@@ -494,7 +495,7 @@ class ClientActivity : LocalizedActivity() {
                     setCeremonyStatus(getString(R.string.direct_status_request_sent))
                     signalHandler.postDelayed({ pollHostCredentials() }, 2_000)
                 } else {
-                    rescanDirectTarget { sendHostRequest() }
+                    rescanDirectTarget(PeerIdentity.Role.PRESENCE) { sendHostRequest() }
                 }
             }
         }
@@ -504,7 +505,7 @@ class ClientActivity : LocalizedActivity() {
         if (directExpired()) return
         // Scan-first: when the peer accepts, they re-advertise as the host — usually under a NEW
         // address. Resolving by name each round means we never poll a dead address.
-        rescanDirectTarget { fetchDirectCredentials() }
+        rescanDirectTarget(PeerIdentity.Role.HOST) { fetchDirectCredentials() }
     }
 
     private fun fetchDirectCredentials() {
@@ -541,7 +542,7 @@ class ClientActivity : LocalizedActivity() {
     }
 
     /** Short scan for the target's advertised name; falls back to the last known address. */
-    private fun rescanDirectTarget(onResolved: () -> Unit) {
+    private fun rescanDirectTarget(preferredRole: PeerIdentity.Role, onResolved: () -> Unit) {
         if (directExpired()) return
         val s = bleScanner ?: return directFailed()
         setCeremonyStatus(getString(R.string.direct_status_searching))
@@ -559,6 +560,11 @@ class ClientActivity : LocalizedActivity() {
                     (adv.contains(targetName) || targetName.contains(adv))
             }
             if (matches) {
+                // Select the GATT surface needed by this step. UNKNOWN keeps compatibility with
+                // v1 peers, while v2 no longer wastes a 15-second credentials read on Presence.
+                if (host.role != PeerIdentity.Role.UNKNOWN && host.role != preferredRole) {
+                    return@scanLive
+                }
                 if (host.device.address == directAvoidAddr) {
                     // Known credential-less server — remember it but keep looking for the host.
                     avoidedSeen = host.device
@@ -586,7 +592,7 @@ class ClientActivity : LocalizedActivity() {
                 } else {
                     // Not advertising at this moment (reviewing our request / switching to host
                     // mode). Rescan shortly rather than GATT-connecting a likely-dead address.
-                    signalHandler.postDelayed({ rescanDirectTarget(onResolved) }, 1_000)
+                    signalHandler.postDelayed({ rescanDirectTarget(preferredRole, onResolved) }, 1_000)
                 }
             }
         }, DIRECT_RESCAN_MS)
@@ -633,13 +639,14 @@ class ClientActivity : LocalizedActivity() {
 
     private fun onProximityResult(host: BleScanner.NearbyHost) {
         if (!proximityActive) return
-        val key = host.device.address ?: return
+        val key = nearbyKey(host)
+        if (host.name.isBlank() && nearbyHosts[key] == null) return
         // EMA smoothing: responsive but not jumpy as you move the phone.
         val prev = proximityRssi[key]
         proximityRssi[key] = if (prev == null) host.rssi.toDouble()
         else prev * (1 - PROXIMITY_ALPHA) + host.rssi * PROXIMITY_ALPHA
         if (host.name.isNotBlank()) proximityName[key] = host.name
-        nearbyHosts[key] = host
+        mergeNearbyHost(host)
         renderProximity()
         // Keep the tap-to-connect list fresh, but not on every packet (would churn the views).
         val now = System.currentTimeMillis()
@@ -718,20 +725,40 @@ class ClientActivity : LocalizedActivity() {
     }
 
     private fun addNearbyHost(host: BleScanner.NearbyHost) {
-        val key = host.device.address ?: return
-        // Scan results can arrive without the name-bearing scan response — keep the prior name.
-        val named = if (host.name.isBlank()) {
-            host.copy(
-                name = nearbyHosts[key]?.name?.takeIf { it.isNotBlank() }
-                    ?: getString(R.string.profile_unknown_user),
-            )
+        val key = nearbyKey(host)
+        // A result without its scan response has no stable id/role. It may refresh an existing
+        // address, but must never create a second "unknown" row beside the same phone.
+        if (host.name.isBlank() && nearbyHosts[key] == null) {
+            val existingKey = nearbyHosts.entries.firstOrNull {
+                it.value.device.address == host.device.address
+            }?.key ?: return
+            nearbyHosts[existingKey] = nearbyHosts.getValue(existingKey).copy(rssi = host.rssi)
         } else {
-            host
+            mergeNearbyHost(host)
         }
-        nearbyHosts[key] = named
         // In clean mode the card stack is populated once the scan completes (onDone); the debug
         // list updates live.
         if (!cleanMode) renderNearbyHosts()
+    }
+
+    private fun nearbyKey(host: BleScanner.NearbyHost): String =
+        host.peerId.ifBlank { host.device.address }
+
+    /** One row per stable peer; when both GATT surfaces exist, credentials-capable Host wins. */
+    private fun mergeNearbyHost(host: BleScanner.NearbyHost): BleScanner.NearbyHost {
+        val key = nearbyKey(host)
+        val current = nearbyHosts[key]
+        val named = if (host.name.isBlank() && current != null) host.copy(name = current.name) else host
+        val selected = when {
+            current == null -> named
+            named.role == PeerIdentity.Role.HOST && current.role != PeerIdentity.Role.HOST -> named
+            current.role == PeerIdentity.Role.HOST && named.role != PeerIdentity.Role.HOST ->
+                current.copy(rssi = maxOf(current.rssi, named.rssi))
+            named.rssi >= current.rssi -> named
+            else -> current
+        }
+        nearbyHosts[key] = selected
+        return selected
     }
 
     private fun renderNearbyHosts() {
