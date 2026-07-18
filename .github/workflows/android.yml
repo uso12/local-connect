@@ -1,9 +1,12 @@
 name: Android CI
 
+# The repo's long-lived branch is `master` (no `main` exists yet); fix/phase branches build on
+# push so CI has real runs before any remote/PR workflow is set up.
 on:
   push:
-    branches: [main]
+    branches: [main, master, 'fix/**', 'phase*/**']
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:

@@ -81,9 +81,8 @@ RSSI 只能用于“更近/更远”的粗粒度提示。室内墙体、人体�
 
 ## 文档入口
 
-- [独立项目展示页](local-connect-showcase.html)：Claude 生成的单文件展示页，可离线直接打开，支持自适应主题、移动端阅读和打印导出 PDF；另有深/浅两张长图 PNG（`local-connect-showcase-dark/light.png`）用于聊天工具直接发送。
+- [独立项目展示页](local-connect-showcase.html)：单文件展示页，可离线直接打开，支持自适应主题、移动端阅读和打印导出 PDF；另有深/浅两张长图 PNG（`local-connect-showcase-dark/light.png`）用于聊天工具直接发送。
 - [项目现状与综合审计](doc/CURRENT_STATE_AND_AUDIT.md)：合并 11:52 初审与完整 session/code 审计后的当前结论；2026-07-16 已回写复审修正项。
-- [文档-代码复审与增长建议](doc/CLAUDE_AUDIT_REVIEW_AND_GROWTH.md)：Claude 逐条复审 + Codex 二次核验，含安全/增长补充意见。
 - [双安卓 + Mac 测试矩阵](doc/HARDWARE_TEST_MATRIX.md)：唯一现实硬件下的验收步骤。
 - [V4 协议](doc/LOCAL_CONNECT_PROTOCOL_V4.md)：当前协议格式、已有能力与安全缺口。
 - [文档索引](doc/README.md)：当前文档和维护规则。

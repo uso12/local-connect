@@ -2,7 +2,7 @@
 
 > Scope: the on-demand connect flow (radar tap → chat). Written after tracing the full
 > pipeline in `ClientActivity`, `HostActivity`, `WifiDirectTransport`, `GroupJoiner`,
-> `BleScanner`, `BleHostAdvertiser`, and reviewing the uncommitted Codex changes on
+> `BleScanner`, `BleHostAdvertiser`, and reviewing the uncommitted changes on
 > `fix/phase2-device-regressions`.
 
 ## 1. The core misunderstanding
@@ -71,7 +71,7 @@ All in `ClientActivity`, all serial, all on the critical path:
 
 Together these add ~3–5 s of pure sleep to a typical run.
 
-## 5. What Codex's changes on this branch do (and don't)
+## 5. What this branch's earlier changes do (and don't)
 
 The uncommitted diff (`GroupJoiner.JoinState`, ceremony status wiring,
 `requestNetwork` exception guard) plus commits `6cffc60` (role-aware discovery) and

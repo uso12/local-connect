@@ -2,8 +2,8 @@
 
 > **文档状态：CURRENT / 当前项目事实与 backlog 的首要依据。**
 > **固定时间：2026-07-15（America/Chicago）。**
-> **合并来源：** 2026-07-15 11:52 AM 的初步结论、11:53 AM 的旧审计回答，以及完整阅读相关 Claude/Codex sessions 后重新核实代码所得的最近审计。
-> **2026-07-16 增量更新：** 回写 [CLAUDE_AUDIT_REVIEW_AND_GROWTH.md](CLAUDE_AUDIT_REVIEW_AND_GROWTH.md) 中经 Claude 复审并由 Codex 二次确认的修正项——仓库计数口径、Profile base64 边界、20 秒 re-arm 原因、SignalChannel/ECDH 工作量口径、peerId 轮换 backlog、发布工程实际缺口；协议文档 HELLO 示例已同步修复。
+> **合并来源：** 2026-07-15 11:52 AM 的初步结论、11:53 AM 的旧审计回答，以及完整审读相关开发会话记录后重新核实代码所得的最近审计。
+> **2026-07-16 增量更新：** 回写两轮独立复审确认的修正项——仓库计数口径、Profile base64 边界、20 秒 re-arm 原因、SignalChannel/ECDH 工作量口径、peerId 轮换 backlog、发布工程实际缺口；协议文档 HELLO 示例已同步修复。
 > **2026-07-16 Phase 0 执行更新：** 原始脏工作树已固定为 `backup/pre-phase0-20260716` / `e54d79d`，并在 `phase0/recoverable-baseline` 按 Pairing/Security、Profile/Media、UI、Presence、Docs/Tests 拆分；每个分类提交均独立执行 assemble/lint/unit gate。提交映射、恢复命令与 `NO-SOURCE` 说明见 [PHASE0_BASELINE.md](PHASE0_BASELINE.md)。
 > **2026-07-16 Phase 1 防御更新：** `phase1/protocol-defense` 已实现按帧类型上限、SignalChannel 有界 UTF-8 行读取、HELLO/Profile/File JSON schema 与深度/字段/字符串限制、分块 offset/total/metadata 校验，以及图片/音频 moderation 文件采样读取；新增 18 个 JVM tests。尚未经过两机矩阵，不把本更新视为 N1–N8 验收。
 > **2026-07-16 Phase 1 BLE 生命周期更新：** `phase1/ble-lifecycle-lint` / `e571d18` 已加入进程级单扫描租约，把 20 秒无条件 advertiser 重建改为启动失败/超时或完整 Profile GATT 会话结束后的一次性恢复，并将 Android lint 从 161 warnings 清到 0；当前共 30 个 JVM tests。缓存扫描事件流、Bluetooth 状态恢复及 N1–N8 两机验收仍未完成，详见 [PHASE1_BLE_LIFECYCLE_LINT.md](PHASE1_BLE_LIFECYCLE_LINT.md)。
@@ -14,13 +14,12 @@
 
 ## 1. 本文如何处理两份回答的差异
 
-11:52–11:53 AM 的回答是一次有价值但不完整的代码审计。当时还没有读完所有相关 Claude/Codex sessions，也没有成功刷新当天构建数据，因此其中一些判断后来被当前工作树修正。
+11:52–11:53 AM 的回答是一次有价值但不完整的代码审计。当时还没有读完所有相关开发会话记录，也没有成功刷新当天构建数据，因此其中一些判断后来被当前工作树修正。
 
-完整 session 审读覆盖：
+完整会话审读覆盖：
 
-- Claude：3 个相关主会话、10 个相关子代理会话和 1 份双机 logcat。
-- Codex：7 个与 Local Connect cwd/内容匹配的主/子会话。
-- 迁移前后的 `.claude`、`.claude-before-migration`、`.codex`、`.codex-before-migration` 均检查并去重。
+- 10+ 个相关主/子开发会话和 1 份双机 logcat。
+- 迁移前后的历史会话记录目录均检查并去重。
 - TRADE、Sifi-images、Tauri 等无关记录已按路径和内容排除。
 
 采用规则：
@@ -93,7 +92,7 @@
 - 37 个 tracked modified + 2 个 tracked deleted，约 6089 additions / 1096 deletions。
 - untracked：默认目录折叠口径（`git status --porcelain`）为 77 条；展开口径（`--untracked-files=all`）为 113 个文件。2026-07-15 文档整理前的 104 是历史快照，不再作为当前值引用。
 - 绝大多数当前 Presence/ReUI/Profile media 新文件尚未形成可恢复 commit。
-- 2026-07-16 新增 untracked 交付物：`local-connect-showcase.html` 与深/浅两张长图 PNG（对外展示页，见根 README），以及 `doc/CLAUDE_AUDIT_REVIEW_AND_GROWTH.md`。
+- 2026-07-16 新增 untracked 交付物：`local-connect-showcase.html` 与深/浅两张长图 PNG（对外展示页，见根 README）。
 - 最大 Kotlin 类约为：ClientActivity 1241 行、ChatActivity 1066、ProfileActivity 1037、ChatSession 737、BleScanner 696、MainActivity 599。
 
 结论：当前产品能力主要存在于脏工作树中。实施 P0 前必须先建立 checkpoint；`Local Connect back` 在迁移后的当前磁盘上已经不存在，应重新创建只读快照或用明确 git tag/branch 取代双份可编辑源码。
@@ -367,6 +366,21 @@ Host/Client picker 已合并成单一控制台；下列为代码完成、真机�
 - 图片/视频失败与重试。
 
 完成定义：P1–P7、C1–C3 双向通过，进程被杀行为和数据留存文案一致。
+
+### 2026-07-17 Phase 3/4 实施状态（含二次审查回写）
+
+Phase 3 主体代码已落地（commit 7f31f1f 控制/媒体分离、1b442a6 TransferLedger/audio focus/重试），二次审查确认了四个缺陷并已全部修复：
+
+1. 重连后 ledger 重放与 `sendProfile` 会把同一 Profile 媒体排队两次 → 新增 `queuedFileSends` 去重 + `remoteCompletedSends`（对端已 ACK 的文件不再重发，直接解决"二次进入 Profile 慢"）。
+2. 发送成功此前在本地 socket 写完即上报 → 改为端到端：ACK=成功、NACK=校验失败、30 秒无确认=失败；NACK 经 HELLO `file_nack` feature 门控（旧版收到未知控制命令会断链）。legacy 整文件帧路径无 ACK 机制，保留本地写入语义并注释说明。
+3. ledger 写入无 fsync、fallback 先删旧文件 → 改为 fsync 后 rename，旧数据在新字节落盘前绝不删除。
+4. 矩阵 P7 行与代码冲突 → 已更新为新预期（跨进程续传 + 不重复渲染，待两机验证）。
+
+仍未完成（如实保留）：ledger 不绑定 peer/session（等 Phase 1 会话认证）；ChatSession socket 层集成测试；两机 P1–P7、C1–C3 全量回归；voice route/noisy-device。
+
+Phase 4 状态：R8/资源收缩已启用、可选本地签名、CI workflow（触发分支已修正为 master/fix/phase* + 手动触发）、versionCode 改为 first-parent 提交计数派生（版本策略成立）。仍缺：正式签名密钥与签名验证、CI 实际运行记录（仓库无 remote）、dependency locking、TalkBack/字体/横屏检查。
+
+**Calls 决策记录（2026-07-17）**：当前阶段保留 Experimental TCP 实时音视频，不迁移 WebRTC/标准媒体栈；迁移评估推迟到 Phase 1 会话安全（密钥交接与首帧认证）落地之后，因为任何媒体栈在未认证的传输层上都不该对外宣称安全。
 
 ### Phase 4：Calls、无障碍与 Release
 

@@ -9,6 +9,12 @@ val localGitSha = providers.exec {
     commandLine("git", "rev-parse", "--short=12", "HEAD")
 }.standardOutput.asText.get().trim()
 
+// Versioning policy: versionCode = first-parent commit count, so every commit on the main line
+// produces a strictly increasing, reproducible code; versionName carries it for diagnostics.
+val gitCommitCount = providers.exec {
+    commandLine("git", "rev-list", "--count", "--first-parent", "HEAD")
+}.standardOutput.asText.get().trim().toIntOrNull() ?: 1
+
 android {
     namespace = "com.localconnect.speedtest"
     compileSdk = 34
@@ -17,8 +23,8 @@ android {
         applicationId = "com.localconnect.speedtest"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = gitCommitCount
+        versionName = "0.1.$gitCommitCount"
         buildConfigField("String", "GIT_SHA", "\"$localGitSha\"")
     }
 

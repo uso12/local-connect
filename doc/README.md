@@ -1,33 +1,60 @@
-# Local Connect 文档索引
+# Local Connect 文档索引（短书目录）
 
-> **文档状态：CURRENT / 当前入口。**
-> **建立时间：2026-07-15；最后更新：2026-07-16（登记 Phase 2 核心样例 UI 代码切片）。**
-> **已完成：** 根目录历史文档已分类；当前审计、协议、可恢复基线、Phase 1/2 执行记录和真实硬件测试矩阵已有唯一入口。
+> **文档状态：CURRENT / 当前唯一入口。**
+> **建立时间：2026-07-15；最后更新：2026-07-18（新增 AI 功能规格、商业合规与变现两份规划文档，并补登 ADB 工作流与连接延迟诊断；索引改为按类别组织）。**
+> **已完成：** 根目录历史文档已分类；工程事实、阶段执行记录、产品/商业规划、操作手册和对外材料各有唯一入口。
 > **未完成：** 威胁模型、完整 BLE GATT/UserProfile schema、发布手册仍需在实现相应功能时补齐。
 > **已舍弃或暂停：** iOS/HarmonyOS 实施、旧 V3/V4 逐轮计划、旧单人卡片栈 UI 方向不再放在当前文档区。
 
-## 当前文档
+## 一、工程事实（判断"代码现在是什么状态"从这里开始）
 
-| 文档 | 用途 | 是否作为当前事实 |
+| 文档 | 一句话用途 | 是否当前事实 |
 | --- | --- | --- |
-| [CURRENT_STATE_AND_AUDIT.md](CURRENT_STATE_AND_AUDIT.md) | 项目完成度、风险和实施顺序；2026-07-15 合并审计 + 2026-07-16 复审修正项回写 | 是，首要依据 |
-| [LOCAL_CONNECT_PROTOCOL_V4.md](LOCAL_CONNECT_PROTOCOL_V4.md) | 当前 Android V4 聊天/Profile/文件帧格式 | 是，但文中明确列出的安全缺口仍存在 |
-| [HARDWARE_TEST_MATRIX.md](HARDWARE_TEST_MATRIX.md) | 只使用两台安卓手机和一台 Mac 的构建、安装和验收流程 | 是 |
-| [PHASE0_BASELINE.md](PHASE0_BASELINE.md) | 原始快照、五类提交、构建记录与恢复命令 | 是，恢复依据 |
-| [PHASE1_PROTOCOL_DEFENSE.md](PHASE1_PROTOCOL_DEFENSE.md) | 首批协议/内存防御范围、自动测试和两机兼容 smoke test | 是，阶段执行记录 |
-| [PHASE1_BLE_PROFILE_PROGRESSIVE.md](PHASE1_BLE_PROFILE_PROGRESSIVE.md) | BLE 资料渐进加载、隐私安全诊断日志和两机头像验证 | 是，阶段执行记录 |
-| [PHASE1_BLE_LIFECYCLE_LINT.md](PHASE1_BLE_LIFECYCLE_LINT.md) | BLE 单扫描租约、advertiser 恢复策略、lint 清零与两机检查 | 是，阶段执行记录 |
-| [PHASE2_CORE_UI.md](PHASE2_CORE_UI.md) | 样例级 Profile/Radar/Chat、真实 Voice waveform、统一 Diagnostics、构建记录与 K70/Mi10 验收步骤 | 是，阶段执行记录；真机验收待完成 |
-| [CLAUDE_AUDIT_REVIEW_AND_GROWTH.md](CLAUDE_AUDIT_REVIEW_AND_GROWTH.md) | Claude 2026-07-15 对主审计的逐条复审、Roadmap/增长建议，以及 Codex（codex_gpt-5）的二次代码核验；修正项已于 2026-07-16 回写主审计与协议文档 | 复审意见；与主审计冲突时以代码证据为准 |
-| [../local-connect-showcase.html](../local-connect-showcase.html) | Claude 2026-07-16 生成的对外单文件展示页（含深/浅两张长图 PNG）；能力徽章口径与主审计一致（已实现/原型/规划中） | 对外材料，不作为工程事实依据 |
+| [CURRENT_STATE_AND_AUDIT.md](CURRENT_STATE_AND_AUDIT.md) | 项目完成度、风险与实施顺序；合并审计 + 复审修正回写；**首要依据** | 是 |
+| [LOCAL_CONNECT_PROTOCOL_V4.md](LOCAL_CONNECT_PROTOCOL_V4.md) | 当前 Android V4 聊天/Profile/文件帧格式；安全缺口在文中如实列出 | 是 |
+| [HARDWARE_TEST_MATRIX.md](HARDWARE_TEST_MATRIX.md) | 只用 K70 Ultra + Mi 10 + Mac 的构建、安装与两机验收流程 | 是 |
 
-## 历史文档
+## 二、阶段执行记录（按时间顺序）
+
+| 文档 | 一句话用途 |
+| --- | --- |
+| [PHASE0_BASELINE.md](PHASE0_BASELINE.md) | 原始脏树快照、五类提交拆分、构建记录与恢复命令 |
+| [PHASE1_PROTOCOL_DEFENSE.md](PHASE1_PROTOCOL_DEFENSE.md) | 首批协议/内存防御（帧上限、有界读取、schema 校验）与自动测试 |
+| [PHASE1_BLE_PROFILE_PROGRESSIVE.md](PHASE1_BLE_PROFILE_PROGRESSIVE.md) | BLE 资料渐进加载、隐私安全诊断日志、两机头像验证 |
+| [PHASE1_BLE_LIFECYCLE_LINT.md](PHASE1_BLE_LIFECYCLE_LINT.md) | BLE 单扫描租约、advertiser 恢复策略、lint 清零 |
+| [PHASE2_CORE_UI.md](PHASE2_CORE_UI.md) | 样例级 Profile/Radar/Chat、真实 Voice waveform、统一 Diagnostics；真机验收待完成 |
+
+## 三、产品与商业规划（规划意图，不是工程事实）
+
+| 文档 | 一句话用途 |
+| --- | --- |
+| [AI_FEATURES_SPEC.md](AI_FEATURES_SPEC.md) | 交给 AI 编码代理执行的功能规格：AI Profile Studio、破冰、相遇日记（按对端天数窗口共享）、举报裁判/陪审团；含 `AiGateway` 本地模型预留与成本控制 |
+| [BUSINESS_COMPLIANCE_AND_MONETIZATION.md](BUSINESS_COMPLIANCE_AND_MONETIZATION.md) | 开发者责任对冲与分地区合规（美国/中国大陆/欧盟英国）、中国版存储转发架构与留存期限、1M 用户容量成本模型、广告变现（AdMob 与穿山甲/优量汇）与积分经济 |
+
+使用规则：这两份是**规划文档**——描述"打算做什么/怎么做"，不描述"代码已是什么"；任何条目实现后，其工程事实以第（一）类文档和代码为准。商业文档中的法律条目均需律师确认后才可作为决策依据。
+
+## 四、操作手册与诊断
+
+| 文档 | 一句话用途 |
+| --- | --- |
+| [ADB_DEVICE_WORKFLOW.md](ADB_DEVICE_WORKFLOW.md) | Mac 上构建、安装、拷贝 APK 到两台测试机的速查手册 |
+| [CONNECT_LATENCY_DIAGNOSIS.md](CONNECT_LATENCY_DIAGNOSIS.md) | 「连接为什么慢」全链路诊断：耗时在串行往返与固定延时，不在无线距离 |
+
+## 五、对外材料
+
+| 文档 | 一句话用途 |
+| --- | --- |
+| [../local-connect-showcase.html](../local-connect-showcase.html) | 单文件对外展示页（含深/浅长图 PNG）；能力徽章口径与主审计一致，不作为工程事实依据 |
+
+## 六、历史文档
 
 历史文件集中在 [old/README.md](old/README.md)。保留它们是为了追溯设计和故障演进，不应从其中复制旧架构回当前实现。
 
-使用规则：
+## 全局使用规则
 
-1. 判断“现在代码是什么状态”，先读 `CURRENT_STATE_AND_AUDIT.md`。
+1. 判断"现在代码是什么状态"，先读 `CURRENT_STATE_AND_AUDIT.md`。
 2. 修改聊天/Profile/文件协议时，同步更新 `LOCAL_CONNECT_PROTOCOL_V4.md`。
-3. 声称某项“完成”前，按 `HARDWARE_TEST_MATRIX.md` 在两台手机上交换角色验证。
-4. `old/` 中出现的“已修复”只代表当时的构建或局部测试，不自动继承为当前验收结果。
+3. 声称某项"完成"前，按 `HARDWARE_TEST_MATRIX.md` 在两台手机上交换角色验证。
+4. 规划文档（第三类）落地后，工程事实回写第一类文档；两类冲突时以代码证据为准。
+5. `old/` 中出现的"已修复"只代表当时的构建或局部测试，不自动继承为当前验收结果。
+6. 新增文档必须在本索引登记一行"一句话用途"，并归入上述类别之一。
