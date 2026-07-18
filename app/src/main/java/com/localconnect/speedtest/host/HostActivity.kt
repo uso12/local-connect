@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,6 +69,18 @@ class HostActivity : LocalizedActivity() {
         if (intent.getBooleanExtra(EXTRA_CLEAN, false)) applyCleanMode()
         autoHost = intent.getBooleanExtra(EXTRA_AUTO_HOST, false)
         grantNonce = intent.getStringExtra(EXTRA_GRANT_NONCE)
+        if (autoHost) {
+            // The acceptor never operates this page: it is a transient "connecting" state on the
+            // way into the chat, not the legacy be-discoverable console. The manual chat button
+            // returns only if the stall watchdog fires.
+            binding.textHostTitle.text = getString(R.string.host_auto_connecting_title)
+            binding.textHostSubtitle.text = getString(R.string.host_auto_connecting_sub)
+            binding.textHostSubtitle.visibility = View.VISIBLE
+            binding.buttonChat.visibility = View.GONE
+        }
+        // The host GATT server is about to own SERVICE_UUID; silence the presence advertiser so
+        // the joining peer cannot resolve the wrong service instance (restored in onDestroy).
+        com.localconnect.speedtest.PresenceService.setHostingSuppression(this, true)
         if (intent.getStringExtra(EXTRA_DIAGNOSTICS_TRANSPORT) == DiagnosticsActivity.TRANSPORT_NEARBY) {
             binding.radioGoogleNearby.isChecked = true
         }
@@ -88,6 +101,20 @@ class HostActivity : LocalizedActivity() {
         } else {
             appendLog(getString(R.string.host_permissions_requesting))
             permissionLauncher.launch(missing.toTypedArray())
+        }
+
+        if (autoHost) {
+            // On-demand hosting must never die silently: if the group hasn't formed by now the
+            // reason (missing Nearby-devices permission, Wi-Fi off, BUSY exhausted) is sitting in
+            // the console clean mode hides — reveal it instead of leaving a dead screen.
+            binding.root.postDelayed({
+                if (!launchedChat && !isFinishing && !isDestroyed) {
+                    binding.textHotspotIp.visibility = View.VISIBLE
+                    binding.hostDebugSection.visibility = View.VISIBLE
+                    binding.buttonChat.visibility = View.VISIBLE
+                    appendLog(getString(R.string.host_auto_stalled))
+                }
+            }, AUTO_HOST_STALL_MS)
         }
     }
 
@@ -330,6 +357,14 @@ class HostActivity : LocalizedActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (launchedChat && autoHost) {
+            // On-demand hosting exists only to carry one chat: returning from it goes straight
+            // back to the radar. Lingering here re-showed the legacy console and re-triggered
+            // "peer entered chat" dialogs for a conversation the user deliberately left.
+            signalChannel?.sendLeaveChat()
+            finish()
+            return
+        }
         if (launchedChat) {
             launchedChat = false
             signalChannel?.sendLeaveChat()
@@ -361,6 +396,9 @@ class HostActivity : LocalizedActivity() {
     }
 
     private fun appendLog(msg: String) {
+        // The on-screen console is hidden in clean mode; logcat must still carry every transport
+        // message or a stalled host (permission denied, Wi-Fi off, BUSY exhausted) is undiagnosable.
+        Log.i(TAG, msg)
         runOnUiThread {
             val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
             log.append("[").append(ts).append("] ").append(msg).append('\n')
@@ -381,6 +419,7 @@ class HostActivity : LocalizedActivity() {
 
     override fun onDestroy() {
         stopTransport()
+        com.localconnect.speedtest.PresenceService.setHostingSuppression(this, false)
         com.localconnect.speedtest.chat.ProfileCard.cleanupCache(this)
         super.onDestroy()
     }
@@ -397,5 +436,10 @@ class HostActivity : LocalizedActivity() {
 
         /** Transport preselected by the unified debug-only diagnostics console. */
         const val EXTRA_DIAGNOSTICS_TRANSPORT = "diagnosticsTransport"
+
+        /** Auto-host grace before the hidden console is revealed with the stall reason. */
+        private const val AUTO_HOST_STALL_MS = 25_000L
+
+        private const val TAG = "LocalConnect.Host"
     }
 }

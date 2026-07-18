@@ -56,6 +56,8 @@
     <!-- clean host / client modes -->
     <string name="host_clean_title">Be discoverable</string>
     <string name="host_clean_sub">Keep this screen open — people nearby who open Discover can see your profile and say hi. Enter the chat below once they join.</string>
+    <string name="host_auto_connecting_title">Connecting…</string>
+    <string name="host_auto_connecting_sub">You accepted their hi. The chat opens automatically once the link is up — nothing to do here.</string>
     <string name="client_clean_title">Discover nearby people</string>
     <string name="client_clean_sub">Scan for people who turned on "Let others discover me", tap one to view their profile and connect.</string>
 
@@ -323,6 +325,9 @@
     <string name="chat_sending_progress">sending %1$d%%</string>
     <string name="chat_send_failed">❌ send failed: %1$s</string>
     <string name="chat_retry">Retry</string>
+    <string name="chat_error_checksum">peer checksum failed, file not delivered</string>
+    <string name="chat_error_no_ack">no delivery confirmation from peer</string>
+    <string name="host_auto_stalled">Connection setup timed out. The log above shows the stalled step: common causes are a denied "Nearby devices" permission, Wi-Fi being off, or the system Wi-Fi Direct stack being busy. Fix it, then go back and retry.</string>
     <string name="unknown_reason">unknown reason</string>
     <string name="chat_profile_required">Fill “My Profile” on the home screen before entering chat.</string>
     <string name="chat_strict_on">Strict mode enabled</string>

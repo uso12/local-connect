@@ -444,14 +444,14 @@ class BleScanner(
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (g !== gatt) return
-            val svc = g.getService(BleConstants.SERVICE_UUID)
+            val hasService = g.services.any { it.uuid == BleConstants.SERVICE_UUID }
             if (profileReadStartedAtMs != 0L) {
                 Log.i(
                     TAG,
-                    "profile_read state=services mode=$profileReadMode status=$status available=${svc != null}",
+                    "profile_read state=services mode=$profileReadMode status=$status available=$hasService",
                 )
             }
-            if (svc == null) {
+            if (!hasService) {
                 onLog(context.getString(R.string.ble_no_service))
                 if (hostRequestMode) finishHostRequest(false)
                 else if (profileOnly) finishProfileOnly(null)
@@ -467,9 +467,9 @@ class BleScanner(
                 readHostKey(g)
                 return
             }
-            val profChar = svc.getCharacteristic(BleConstants.PROFILE_CHAR_UUID)
-            val chunkChar = svc.getCharacteristic(BleConstants.PROFILE_CHUNK_CHAR_UUID)
-            val offsetChar = svc.getCharacteristic(BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID)
+            val profChar = characteristicOn(g, BleConstants.PROFILE_CHAR_UUID)
+            val chunkChar = characteristicOn(g, BleConstants.PROFILE_CHUNK_CHAR_UUID)
+            val offsetChar = characteristicOn(g, BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID)
             if (chunkChar != null && offsetChar != null) {
                 writeProfileChunkOffset(g, 0)
             } else if (profChar != null) {
@@ -682,10 +682,25 @@ class BleScanner(
         }
     }
 
+    /**
+     * The presence server and the direct-connect host server both register [BleConstants.SERVICE_UUID]
+     * in the peer's device-wide GATT database, and `getService()` returns whichever instance was
+     * registered first — an ordering that differs across Android versions/OEMs (Mi 10 hosting
+     * consistently listed the presence instance first, so credential reads always missed). Always
+     * pick the service instance that actually carries the characteristic this step needs.
+     */
+    private fun characteristicOn(
+        g: BluetoothGatt,
+        charUuid: java.util.UUID,
+    ): BluetoothGattCharacteristic? =
+        g.services.asSequence()
+            .filter { it.uuid == BleConstants.SERVICE_UUID }
+            .mapNotNull { it.getCharacteristic(charUuid) }
+            .firstOrNull()
+
     @SuppressLint("MissingPermission")
     private fun writeHostRequest(g: BluetoothGatt) {
-        val reqChar = g.getService(BleConstants.SERVICE_UUID)
-            ?.getCharacteristic(BleConstants.HOST_REQUEST_CHAR_UUID)
+        val reqChar = characteristicOn(g, BleConstants.HOST_REQUEST_CHAR_UUID)
         if (reqChar == null) {
             finishHostRequest(false)
             g.disconnect()
@@ -710,8 +725,7 @@ class BleScanner(
 
     @SuppressLint("MissingPermission")
     private fun readHostKey(g: BluetoothGatt) {
-        val hostKey = g.getService(BleConstants.SERVICE_UUID)
-            ?.getCharacteristic(BleConstants.HOST_KEY_CHAR_UUID)
+        val hostKey = characteristicOn(g, BleConstants.HOST_KEY_CHAR_UUID)
         if (hostKey == null) {
             readCred(g)
         } else {
@@ -722,8 +736,7 @@ class BleScanner(
 
     @SuppressLint("MissingPermission")
     private fun writeProfileChunkOffset(g: BluetoothGatt, offset: Int) {
-        val offsetChar = g.getService(BleConstants.SERVICE_UUID)
-            ?.getCharacteristic(BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID)
+        val offsetChar = characteristicOn(g, BleConstants.PROFILE_CHUNK_OFFSET_CHAR_UUID)
         if (offsetChar == null) {
             readHostKey(g)
             return
@@ -745,8 +758,7 @@ class BleScanner(
 
     @SuppressLint("MissingPermission")
     private fun readProfileChunk(g: BluetoothGatt) {
-        val chunk = g.getService(BleConstants.SERVICE_UUID)
-            ?.getCharacteristic(BleConstants.PROFILE_CHUNK_CHAR_UUID)
+        val chunk = characteristicOn(g, BleConstants.PROFILE_CHUNK_CHAR_UUID)
         if (chunk == null) {
             readHostKey(g)
             return
@@ -760,8 +772,7 @@ class BleScanner(
 
     @SuppressLint("MissingPermission")
     private fun writeClientKey(g: BluetoothGatt) {
-        val clientKey = g.getService(BleConstants.SERVICE_UUID)
-            ?.getCharacteristic(BleConstants.CLIENT_KEY_CHAR_UUID)
+        val clientKey = characteristicOn(g, BleConstants.CLIENT_KEY_CHAR_UUID)
         val publicKey = pendingKeyPair?.public?.encoded
         if (clientKey == null || publicKey == null) {
             readCred(g)
@@ -783,8 +794,7 @@ class BleScanner(
 
     @SuppressLint("MissingPermission")
     private fun readSecureCred(g: BluetoothGatt) {
-        val secureCred = g.getService(BleConstants.SERVICE_UUID)
-            ?.getCharacteristic(BleConstants.SECURE_CRED_CHAR_UUID)
+        val secureCred = characteristicOn(g, BleConstants.SECURE_CRED_CHAR_UUID)
         if (secureCred == null) {
             readCred(g)
         } else {
@@ -795,8 +805,7 @@ class BleScanner(
 
     @SuppressLint("MissingPermission")
     private fun readCred(g: BluetoothGatt) {
-        val cred = g.getService(BleConstants.SERVICE_UUID)
-            ?.getCharacteristic(BleConstants.CRED_CHAR_UUID)
+        val cred = characteristicOn(g, BleConstants.CRED_CHAR_UUID)
         if (cred == null) {
             onLog(context.getString(R.string.ble_no_credential_service))
             finish(null, null, null)

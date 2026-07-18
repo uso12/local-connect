@@ -56,6 +56,8 @@
     <!-- clean host / client modes -->
     <string name="host_clean_title">让别人发现我</string>
     <string name="host_clean_sub">保持此页开着——附近的人打开「发现」就能看到你的资料并向你打招呼。对方加入后点下面进入聊天。</string>
+    <string name="host_auto_connecting_title">正在建立连接…</string>
+    <string name="host_auto_connecting_sub">已接受对方的打招呼。连接建立后会自动进入聊天，无需任何操作。</string>
     <string name="client_clean_title">发现附近的人</string>
     <string name="client_clean_sub">扫描附近正在「让别人发现我」的人，点选即可查看资料并连接。</string>
 
@@ -331,6 +333,9 @@
     <string name="chat_sending_progress">发送中 %1$d%%</string>
     <string name="chat_send_failed">❌ 发送失败：%1$s</string>
     <string name="chat_retry">重试</string>
+    <string name="chat_error_checksum">对方校验失败，文件未送达</string>
+    <string name="chat_error_no_ack">未收到对方的送达确认</string>
+    <string name="host_auto_stalled">建立连接超时。上方日志显示卡在哪一步：常见原因是"附近的设备"权限被拒绝、Wi-Fi 未开启或系统 Wi-Fi Direct 忙。处理后请返回重试。</string>
     <string name="unknown_reason">未知原因</string>
     <string name="chat_profile_required">请先在首页填写「我的主页」再进入聊天</string>
     <string name="chat_strict_on">严格模式已开启</string>

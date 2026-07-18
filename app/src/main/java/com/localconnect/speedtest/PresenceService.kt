@@ -37,6 +37,7 @@ class PresenceService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        serviceRunning = true
         createChannels()
     }
 
@@ -59,6 +60,16 @@ class PresenceService : Service() {
                 0
             },
         )
+        if (hostingSuppressed) {
+            // The direct-connect host advertiser is live. Both servers register SERVICE_UUID in
+            // the shared GATT database and older stacks list the presence instance first, which
+            // made credential reads miss on Mi 10-as-host; going quiet removes the collision and
+            // frees the older chipset's advertising slot for the host payload.
+            healthHandler.removeCallbacks(healthTick)
+            advertiser?.stop()
+            Log.i(TAG, "advertiser role=presence state=suppressed reason=hosting")
+            return START_STICKY
+        }
         // Re-arming on every start keeps the advertised profile fresh after edits.
         armAdvertiser()
         // The health probe preserves the chipset workaround without rebuilding a healthy
@@ -71,6 +82,7 @@ class PresenceService : Service() {
     private val healthHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val healthTick = object : Runnable {
         override fun run() {
+            if (hostingSuppressed) return
             advertiser?.let { adv ->
                 val snapshot = adv.healthSnapshot()
                 recoveryPolicy.recoveryReason(snapshot, SystemClock.elapsedRealtime())?.let { reason ->
@@ -84,6 +96,7 @@ class PresenceService : Service() {
     }
 
     override fun onDestroy() {
+        serviceRunning = false
         healthHandler.removeCallbacks(healthTick)
         advertiser?.stop()
         advertiser = null
@@ -194,6 +207,28 @@ class PresenceService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, PresenceService::class.java))
+        }
+
+        @Volatile
+        private var hostingSuppressed = false
+
+        @Volatile
+        private var serviceRunning = false
+
+        /**
+         * The direct-connect host advertiser and the presence advertiser both register
+         * [com.localconnect.speedtest.ble.BleConstants.SERVICE_UUID]; while hosting, presence must
+         * go quiet or the peer's credential reads can land on the wrong service instance. The flag
+         * survives the service not running yet — it is honored on the next start.
+         */
+        fun setHostingSuppression(context: Context, suppressed: Boolean) {
+            if (hostingSuppressed == suppressed) return
+            hostingSuppressed = suppressed
+            if (serviceRunning) {
+                ContextCompat.startForegroundService(
+                    context, Intent(context, PresenceService::class.java),
+                )
+            }
         }
     }
 }

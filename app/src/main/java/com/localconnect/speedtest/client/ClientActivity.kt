@@ -156,6 +156,14 @@ class ClientActivity : LocalizedActivity() {
         super.onResume()
         resumed = true
         signalHandler.post(signalPoll)
+        if (launchedChat && cleanMode) {
+            // The ceremony flow exists only to reach one chat: leaving that chat returns to the
+            // radar. Staying here exposed the diagnostics console and re-showed "peer entered
+            // chat" invites for a conversation the user deliberately left.
+            signalChannel?.sendLeaveChat()
+            finish()
+            return
+        }
         if (launchedChat) {
             launchedChat = false
             signalChannel?.sendLeaveChat()
@@ -606,27 +614,35 @@ class ClientActivity : LocalizedActivity() {
                 }
             }
         }
-        signalHandler.postDelayed({
-            if (!resolved) {
+        // One continuous scan per attempt. Android throttles apps starting >5 scans per 30 s and
+        // silently returns nothing afterwards — a slow host (older SoC forming the Wi-Fi group)
+        // used to push this loop straight into that window, which is why the newer phone stalled
+        // as client. Keep the scan alive and only re-check what it has seen so far.
+        val token = directToken
+        lateinit var recheck: Runnable
+        recheck = Runnable {
+            if (resolved || token != directToken) return@Runnable
+            if (directExpired()) {
                 resolved = true
                 s.stopScan()
-                val onlyAvoided = avoidedSeen
-                if (onlyAvoided != null) {
-                    // The avoided address is the only one matching — the GATT behind it may have
-                    // switched from presence to host by now, so give it another chance.
-                    directAvoidAddr = null
-                    directDevice = onlyAvoided
-                    onResolved()
-                } else {
-                    // Not advertising at this moment (reviewing our request / switching to host
-                    // mode). Rescan shortly rather than GATT-connecting a likely-dead address.
-                    signalHandler.postDelayed(
-                        { rescanDirectTarget(preferredRole, onResolved) },
-                        DIRECT_RESCAN_IDLE_MS,
-                    )
-                }
+                return@Runnable
             }
-        }, DIRECT_RESCAN_MS)
+            val onlyAvoided = avoidedSeen
+            if (onlyAvoided != null) {
+                // The avoided address is the only one matching — the GATT behind it may have
+                // switched from presence to host by now, so give it another chance.
+                resolved = true
+                s.stopScan()
+                directAvoidAddr = null
+                directDevice = onlyAvoided
+                onResolved()
+            } else {
+                // Not advertising at this moment (reviewing our request / switching to host
+                // mode). The live scan keeps listening; check again shortly.
+                signalHandler.postDelayed(recheck, DIRECT_RESCAN_IDLE_MS)
+            }
+        }
+        signalHandler.postDelayed(recheck, DIRECT_RESCAN_MS)
     }
 
     // ---------- 靠近雷达（BLE RSSI 实时接近度） ----------
