@@ -65,6 +65,7 @@ The Android implementation uses this frame for capability fallback:
 
 - `file_chunk`: send profile media and chat voice/image/video as `FILE_CHUNK`; otherwise send legacy whole-file frames (and, without `file_chunk`, profile media is not sent — only the shell + thumbnails).
 - `file_resume`: peer supports `FILE_CONTROL` request/ack resume.
+- `file_nack`: peer may send `FILE_CONTROL {"cmd":"NACK"}` on checksum failure (2026-07-17).
 - `voice_waveform_v1`: voice `FILE_CHUNK` headers may include the bounded `waveform` field below.
   A sender must omit that field for a peer that does not advertise this feature, because older
   strict-schema receivers reject unknown header fields.
@@ -172,6 +173,20 @@ Completion acknowledgement:
   "fileId": "uuid"
 }
 ```
+
+Checksum rejection (only sent to peers advertising the `file_nack` feature — older builds
+disconnect on unknown control commands):
+
+```json
+{
+  "cmd": "NACK",
+  "fileId": "uuid"
+}
+```
+
+`NACK` means every byte arrived but the SHA-256 check failed: the receiver deleted the file, and
+the transfer must restart fresh rather than resume. Senders treat ACK/NACK/timeout — not the local
+socket write — as the end-to-end result surfaced to the UI.
 
 Sender behavior:
 

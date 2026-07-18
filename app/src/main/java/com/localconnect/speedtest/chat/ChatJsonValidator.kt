@@ -28,7 +28,7 @@ object ChatJsonValidator {
     )
     private val fileKinds = setOf("voice", "image", "video")
     private val purposes = setOf("chat", "profile")
-    private val fileCommands = setOf("REQUEST", "ACK")
+    private val fileCommands = setOf("REQUEST", "ACK", "NACK")
 
     fun parseHello(json: String): Set<String> {
         requireEnvelope(json, ChatProtocol.MAX_HELLO_PAYLOAD, MAX_HELLO_STRING_CHARS, 128)
@@ -64,7 +64,7 @@ object ChatJsonValidator {
         val offset = if (command == "REQUEST") {
             requireLong(root, "offset", 0L..ChatProtocol.MAX_FILE_BYTES)
         } else {
-            require(!root.has("offset")) { "ACK must not contain offset" }
+            require(!root.has("offset")) { "ACK/NACK must not contain offset" }
             0L
         }
         return FileControlMessage(command, fileId, offset)

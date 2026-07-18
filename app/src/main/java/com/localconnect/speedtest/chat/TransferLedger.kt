@@ -222,12 +222,23 @@ class TransferLedger internal constructor(baseDir: File) {
             })
             put(KEY_COMPLETED, JSONArray().apply { completed.forEach { put(it) } })
         }
+        val payload = json.toString()
         runCatching {
             val tmp = File(root, "${ledgerFile.name}.tmp")
-            tmp.writeText(json.toString())
+            java.io.FileOutputStream(tmp).use { out ->
+                out.write(payload.toByteArray(Charsets.UTF_8))
+                out.flush()
+                // The old ledger must never be touched before the new bytes are durable, or a
+                // crash in this window loses every resume record.
+                out.fd.sync()
+            }
             if (!tmp.renameTo(ledgerFile)) {
-                ledgerFile.delete()
-                tmp.renameTo(ledgerFile)
+                // POSIX rename-over is atomic; this fallback covers filesystems that refuse to
+                // replace. The temp file already holds the synced bytes, so a direct write is a
+                // safe last resort if the second rename also fails.
+                if (!(ledgerFile.delete() && tmp.renameTo(ledgerFile))) {
+                    ledgerFile.writeText(payload)
+                }
             }
         }
     }

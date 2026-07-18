@@ -54,6 +54,21 @@ class ChatJsonValidatorTest {
     }
 
     @Test
+    fun fileControlAcceptsNackWithoutOffset() {
+        val nack = ChatJsonValidator.parseFileControl(
+            """{"cmd":"NACK","fileId":"abc-123"}""",
+        )
+        assertEquals("NACK", nack.command)
+        assertEquals("abc-123", nack.fileId)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            ChatJsonValidator.parseFileControl(
+                """{"cmd":"NACK","fileId":"abc-123","offset":0}""",
+            )
+        }
+    }
+
+    @Test
     fun fileChunkHeaderChecksRangesAndPurpose() {
         val header = ChatJsonValidator.parseFileChunkHeader(
             """{"fileId":"profile-123","kind":"image","offset":0,"total":10,"sha256":"","purpose":"profile","mediaId":"123"}""",

@@ -21,6 +21,7 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
@@ -94,6 +95,27 @@ class ChatSession(
     private val completedIncomingFiles = Collections.synchronizedSet(mutableSetOf<String>())
     private val outgoingFiles = Collections.synchronizedMap(mutableMapOf<String, OutgoingFile>())
     private val ledger = TransferLedger.get(context)
+
+    /** fileIds queued/in flight on the media lane — a ledger replay and a fresh profile send must
+     *  not both stream the same bytes after a reconnect. */
+    private val queuedFileSends = Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** fileIds the peer has ACKed in this session's lifetime — re-streaming them only produces a
+     *  per-chunk ACK storm on the other side. Cleared per fileId on NACK so a retry can pass. */
+    private val remoteCompletedSends = Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Send callbacks awaiting the remote ACK/NACK; success is end-to-end, not local-write. */
+    private data class PendingSendResult(
+        val onDone: (Boolean, String?) -> Unit,
+        val timeout: java.util.concurrent.ScheduledFuture<*>,
+    )
+
+    private val pendingSendResults =
+        Collections.synchronizedMap(mutableMapOf<String, PendingSendResult>())
+
+    /** ACK/NACK that raced ahead of the sender registering its callback: null = success. */
+    private val earlySendResults = Collections.synchronizedMap(mutableMapOf<String, String?>())
+    private val ackTimeoutExecutor = Executors.newSingleThreadScheduledExecutor()
     private val helloLock = Object()
 
     @Volatile
@@ -164,6 +186,7 @@ class ChatSession(
         runCatching { socket?.close() }
         sendExecutor.shutdown()
         mediaExecutor.shutdown()
+        ackTimeoutExecutor.shutdownNow()
     }
 
     /** 主机：常驻监听。对方离开后自动回到"等待下一次进入"。 */
@@ -374,22 +397,38 @@ class ChatSession(
             FILE_CMD_REQUEST -> {
                 val outgoing = outgoingFiles[msg.fileId] ?: return
                 if (msg.offset > outgoing.total) throw IOException("file resume offset is out of range")
+                // A full replay already streaming this file makes an offset re-send redundant —
+                // the receiver's offset check tolerates the overlap and re-REQUESTs if needed.
+                if (!queuedFileSends.add(msg.fileId)) return
                 enqueueMedia {
-                    runCatching { writeFileChunks(outgoing, msg.offset, null) }
-                        .onFailure {
-                            listener.onState(
-                                context.getString(
-                                    R.string.chat_file_resume_failed,
-                                    outgoing.kind,
-                                    it.message ?: it.javaClass.simpleName,
-                                ),
-                            )
-                        }
+                    try {
+                        writeFileChunks(outgoing, msg.offset, null)
+                    } catch (e: Exception) {
+                        listener.onState(
+                            context.getString(
+                                R.string.chat_file_resume_failed,
+                                outgoing.kind,
+                                e.message ?: e.javaClass.simpleName,
+                            ),
+                        )
+                    } finally {
+                        queuedFileSends.remove(msg.fileId)
+                    }
                 }
             }
             FILE_CMD_ACK -> {
                 outgoingFiles.remove(msg.fileId)
                 ledger.ackOutgoing(msg.fileId)
+                remoteCompletedSends.add(msg.fileId)
+                completeSendResult(msg.fileId, true, null)
+            }
+            FILE_CMD_NACK -> {
+                // The peer received every byte but the SHA-256 check failed: the transfer is
+                // poisoned, not resumable. Drop the record so a retry starts a fresh transfer.
+                outgoingFiles.remove(msg.fileId)
+                ledger.ackOutgoing(msg.fileId)
+                remoteCompletedSends.remove(msg.fileId)
+                completeSendResult(msg.fileId, false, context.getString(R.string.chat_error_checksum))
             }
         }
     }
@@ -408,18 +447,7 @@ class ChatSession(
 
     private fun resumeUnackedOutgoingFiles() {
         outgoingFiles.values.toList().forEach { outgoing ->
-            enqueueMedia {
-                runCatching { writeFileChunks(outgoing, 0L, null) }
-                    .onFailure {
-                        listener.onState(
-                            context.getString(
-                                R.string.chat_file_resume_failed,
-                                outgoing.kind,
-                                it.message ?: it.javaClass.simpleName,
-                            ),
-                        )
-                    }
-            }
+            queueFileSend(outgoing.fileId) { outgoing }
         }
     }
 
@@ -521,6 +549,16 @@ class ChatSession(
             if (pending.sha256.isNotBlank() && actual != pending.sha256) {
                 pending.file.delete()
                 ledger.forgetIncoming(header.fileId)
+                if (peerSupports(FEATURE_FILE_NACK)) {
+                    // Without this the sender's UI reports success on a file we just discarded.
+                    // Gated on HELLO: older builds disconnect on an unknown control command.
+                    writeFileControl(
+                        JSONObject().apply {
+                            put("cmd", FILE_CMD_NACK)
+                            put("fileId", header.fileId)
+                        },
+                    )
+                }
                 listener.onState(context.getString(R.string.chat_file_checksum_failed, header.kind))
                 return
             }
@@ -590,8 +628,12 @@ class ChatSession(
                 } else {
                     FILE_KIND_IMAGE
                 }
-                val outgoing = newOutgoingFile(kind, file, purpose = PURPOSE_PROFILE, mediaId = media.mediaId)
-                writeFileChunks(outgoing, 0L, null)
+                // queueFileSend dedupes against the ledger replay that runs on reconnect and
+                // against media this peer has already ACKed — re-streaming acked profile bytes
+                // was why re-entering a chat felt slow.
+                queueFileSend("profile-${media.mediaId}") {
+                    newOutgoingFile(kind, file, purpose = PURPOSE_PROFILE, mediaId = media.mediaId)
+                }
             }
         }
     }
@@ -610,38 +652,41 @@ class ChatSession(
         waveform: FloatArray,
         onDone: ((ok: Boolean, error: String?) -> Unit)? = null,
     ) = enqueueMedia {
-        try {
-            if (peerSupports(FEATURE_FILE_CHUNK)) {
-                val encodedWaveform = if (peerSupports(FEATURE_VOICE_WAVEFORM)) {
-                    VoiceWaveform.encode(waveform)
-                } else {
-                    ""
-                }
-                val outgoing = newOutgoingFile(FILE_KIND_VOICE, file, durationMs, encodedWaveform)
-                writeFileChunks(outgoing, 0L, null)
+        if (peerSupports(FEATURE_FILE_CHUNK)) {
+            val encodedWaveform = if (peerSupports(FEATURE_VOICE_WAVEFORM)) {
+                VoiceWaveform.encode(waveform)
             } else {
+                ""
+            }
+            writeChunksEndToEnd(
+                newOutgoingFile(FILE_KIND_VOICE, file, durationMs, encodedWaveform),
+                onProgress = null,
+                onDone = onDone,
+            )
+        } else {
+            try {
                 val header = ByteBuffer.allocate(4).putInt(durationMs).array()
                 writeFileFrame(ChatProtocol.TYPE_VOICE, header, file)
+                // Legacy peers never ACK: local write success is the only signal that exists.
+                onDone?.invoke(true, null)
+            } catch (e: Exception) {
+                onDone?.invoke(false, e.message ?: e.javaClass.simpleName)
+                throw e
             }
-            onDone?.invoke(true, null)
-        } catch (e: Exception) {
-            onDone?.invoke(false, e.message ?: e.javaClass.simpleName)
-            throw e
         }
     }
 
     fun sendImage(file: File, onDone: ((ok: Boolean, error: String?) -> Unit)? = null) = enqueueMedia {
-        try {
-            if (peerSupports(FEATURE_FILE_CHUNK)) {
-                val outgoing = newOutgoingFile(FILE_KIND_IMAGE, file)
-                writeFileChunks(outgoing, 0L, null)
-            } else {
+        if (peerSupports(FEATURE_FILE_CHUNK)) {
+            writeChunksEndToEnd(newOutgoingFile(FILE_KIND_IMAGE, file), onProgress = null, onDone = onDone)
+        } else {
+            try {
                 writeFileFrame(ChatProtocol.TYPE_IMAGE, null, file)
+                onDone?.invoke(true, null)
+            } catch (e: Exception) {
+                onDone?.invoke(false, e.message ?: e.javaClass.simpleName)
+                throw e
             }
-            onDone?.invoke(true, null)
-        } catch (e: Exception) {
-            onDone?.invoke(false, e.message ?: e.javaClass.simpleName)
-            throw e
         }
     }
 
@@ -652,17 +697,23 @@ class ChatSession(
     ) {
         if (mediaExecutor.isShutdown) return
         mediaExecutor.execute {
-            try {
-                if (!connected) throw IOException(context.getString(R.string.chat_not_connected_peer))
-                if (peerSupports(FEATURE_FILE_CHUNK)) {
-                    val outgoing = newOutgoingFile(FILE_KIND_VIDEO, file)
-                    writeFileChunks(outgoing, 0L, onProgress)
-                } else {
-                    writeFileFrame(ChatProtocol.TYPE_VIDEO, null, file, onProgress)
+            if (peerSupports(FEATURE_FILE_CHUNK)) {
+                val outgoing = try {
+                    if (!connected) throw IOException(context.getString(R.string.chat_not_connected_peer))
+                    newOutgoingFile(FILE_KIND_VIDEO, file)
+                } catch (e: Exception) {
+                    onDone(false, e.message ?: e.javaClass.simpleName)
+                    return@execute
                 }
-                onDone(true, null)
-            } catch (e: Exception) {
-                onDone(false, e.message ?: e.javaClass.simpleName)
+                writeChunksEndToEnd(outgoing, onProgress, onDone)
+            } else {
+                try {
+                    if (!connected) throw IOException(context.getString(R.string.chat_not_connected_peer))
+                    writeFileFrame(ChatProtocol.TYPE_VIDEO, null, file, onProgress)
+                    onDone(true, null)
+                } catch (e: Exception) {
+                    onDone(false, e.message ?: e.javaClass.simpleName)
+                }
             }
         }
     }
@@ -677,6 +728,90 @@ class ChatSession(
                     context.getString(R.string.chat_send_failed_state, e.message ?: e.javaClass.simpleName),
                 )
             }
+        }
+    }
+
+    /**
+     * Queue [build]'s file on the media lane unless a send for [fileId] is already queued, in
+     * flight, or ACKed by this peer. When [onDone] is present the result is end-to-end: it fires
+     * on the remote ACK (success), NACK (checksum failure), or timeout — never on local write.
+     */
+    private fun queueFileSend(
+        fileId: String,
+        onProgress: ((Long, Long) -> Unit)? = null,
+        onDone: ((Boolean, String?) -> Unit)? = null,
+        build: () -> OutgoingFile,
+    ) {
+        if (remoteCompletedSends.contains(fileId)) return
+        if (!queuedFileSends.add(fileId)) return
+        enqueueMedia {
+            try {
+                val outgoing = build()
+                writeFileChunks(outgoing, 0L, onProgress)
+                if (onDone != null) awaitRemoteResult(fileId, onDone)
+            } catch (e: Exception) {
+                onDone?.invoke(false, e.message ?: e.javaClass.simpleName)
+                throw e
+            } finally {
+                queuedFileSends.remove(fileId)
+            }
+        }
+    }
+
+    private fun awaitRemoteResult(fileId: String, onDone: (Boolean, String?) -> Unit) {
+        // The receiver may ACK between our last chunk hitting the socket and this registration.
+        earlySendResults.remove(fileId)?.let { error ->
+            onDone(error == null, error)
+            return
+        }
+        if (ackTimeoutExecutor.isShutdown) return
+        val timeout = ackTimeoutExecutor.schedule({
+            pendingSendResults.remove(fileId)?.onDone?.invoke(
+                false,
+                context.getString(R.string.chat_error_no_ack),
+            )
+        }, ACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        pendingSendResults[fileId] = PendingSendResult(onDone, timeout)
+        // Close the race where the ACK landed between the early-result check above and the
+        // registration: consume it now or the timeout would report a false failure.
+        earlySendResults.remove(fileId)?.let { error ->
+            pendingSendResults.remove(fileId)?.let { pending ->
+                pending.timeout.cancel(false)
+                pending.onDone(error == null, error)
+            }
+        }
+    }
+
+    /**
+     * Stream [outgoing] on the calling (media-lane) thread with an end-to-end result: [onDone]
+     * fires on the remote ACK, NACK, or timeout — never on the local socket write alone.
+     */
+    private fun writeChunksEndToEnd(
+        outgoing: OutgoingFile,
+        onProgress: ((Long, Long) -> Unit)?,
+        onDone: ((Boolean, String?) -> Unit)?,
+    ) {
+        queuedFileSends.add(outgoing.fileId)
+        try {
+            writeFileChunks(outgoing, 0L, onProgress)
+            if (onDone != null) awaitRemoteResult(outgoing.fileId, onDone)
+        } catch (e: Exception) {
+            listener.onState(
+                context.getString(R.string.chat_send_failed_state, e.message ?: e.javaClass.simpleName),
+            )
+            onDone?.invoke(false, e.message ?: e.javaClass.simpleName)
+        } finally {
+            queuedFileSends.remove(outgoing.fileId)
+        }
+    }
+
+    private fun completeSendResult(fileId: String, ok: Boolean, error: String?) {
+        val pending = pendingSendResults.remove(fileId)
+        if (pending != null) {
+            pending.timeout.cancel(false)
+            pending.onDone(ok, error)
+        } else if (queuedFileSends.contains(fileId)) {
+            earlySendResults[fileId] = if (ok) null else error
         }
     }
 
@@ -720,6 +855,7 @@ class ChatSession(
                 put(FEATURE_CALL_SIGNAL)
                 put(FEATURE_MEDIA_STATS)
                 put(FEATURE_VOICE_WAVEFORM)
+                put(FEATURE_FILE_NACK)
             })
         }.toString().toByteArray(Charsets.UTF_8)
         runCatching { writeFrame(ChatProtocol.TYPE_HELLO, hello) }
@@ -910,6 +1046,7 @@ class ChatSession(
         private const val FILE_KIND_VIDEO = "video"
         private const val FILE_CMD_REQUEST = "REQUEST"
         private const val FILE_CMD_ACK = "ACK"
+        private const val FILE_CMD_NACK = "NACK"
         private const val PURPOSE_CHAT = "chat"
         private const val PURPOSE_PROFILE = "profile"
         private const val FEATURE_FILE_CHUNK = "file_chunk"
@@ -917,6 +1054,10 @@ class ChatSession(
         private const val FEATURE_CALL_SIGNAL = "call_signal"
         private const val FEATURE_MEDIA_STATS = "media_stats"
         private const val FEATURE_VOICE_WAVEFORM = "voice_waveform_v1"
+        private const val FEATURE_FILE_NACK = "file_nack"
         private const val HELLO_WAIT_MS = 900L
+
+        /** Post-write grace for the remote ACK; covers receiver-side buffering plus SHA-256. */
+        private const val ACK_TIMEOUT_MS = 30_000L
     }
 }
