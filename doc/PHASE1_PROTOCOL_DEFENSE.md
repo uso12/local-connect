@@ -1,3 +1,5 @@
+**English** | [简体中文](PHASE1_PROTOCOL_DEFENSE.zh-CN.md)
+
 # Phase 1 Protocol Defense Slice
 
 Implemented on `phase1/protocol-defense` on 2026-07-16 (America/Chicago). This slice is deliberately

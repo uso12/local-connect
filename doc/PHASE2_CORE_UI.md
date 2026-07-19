@@ -1,3 +1,5 @@
+**English** | [简体中文](PHASE2_CORE_UI.zh-CN.md)
+
 # Phase 2 Core Sample UI
 
 Implemented on `phase2/core-ui` on 2026-07-16 (America/Chicago), based on Phase 1 documentation

@@ -1,3 +1,5 @@
+**English** | [简体中文](CONNECT_LATENCY_DIAGNOSIS.zh-CN.md)
+
 # Why Connecting Feels Slow — Diagnosis & Fix (2026-07-16)
 
 > Scope: the on-demand connect flow (radar tap → chat). Written after tracing the full
