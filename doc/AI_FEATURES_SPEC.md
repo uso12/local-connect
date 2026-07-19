@@ -1,7 +1,7 @@
 # AI Features Spec: Profile Studio, Icebreakers, Diary, Report Judge
 
 > **Audience:** an AI coding agent (Codex/GPT) implementing these features in this repo.
-> **Status:** design spec, no deadline attached. Build order below is priority order, not a schedule.
+> **Status:** active implementation spec. 2026-07-19 已落地安全 AI 网关 + AI Profile Studio MVP，并完成 K70 单次真实 provider 链路；输出语言已改为严格跟随当前 App/系统语言，双机语言交叉验收仍待完成。后续 feature 仍是规划，不得据此声称代码已存在。
 > **Read first:** [CURRENT_STATE_AND_AUDIT.md](CURRENT_STATE_AND_AUDIT.md) for architecture and honesty rules,
 > [LOCAL_CONNECT_PROTOCOL_V4.md](LOCAL_CONNECT_PROTOCOL_V4.md) for the wire protocol.
 
@@ -42,16 +42,20 @@ interface AiGateway {
 - `AiTask` is a sealed type per feature: `ProfileDraft`, `Icebreakers`, `DiaryEntry`, `ModerationVerdict`,
   `Transcription`, `Translation`. Each carries only the minimum data the task needs (data minimization —
   never pass whole profiles/chats when an excerpt suffices).
-- Ship one implementation now: `CloudGpt(model = "gpt-5.6")` (OpenAI API).
+- 当前实现是 `RemoteAiGateway`：Android 只请求 app-owned gateway，绝不持有或直连 provider key。
+  Mac 开发网关默认使用 `gpt-5.6-luna` + Responses API Structured Outputs；模型 id 由服务端环境变量控制。
+  生产 gateway 必须 HTTPS 并承担认证、持久化额度和全局预算，详见 [AI_GATEWAY_SETUP.md](AI_GATEWAY_SETUP.md)。
 - **Reserve the seam for an `OnDeviceGateway` implementation later** (small local LLM / on-device ASR /
   on-device NSFW classifier). Design requirements that must hold today:
-  - Prompts and schemas live in one place (`ai/prompts/`) so a local model can reuse them.
+  - 当前 cloud prompt/schema 位于 `tools/ai-proxy/server.py`，Android 镜像同一 response bounds；request
+    还严格携带 `output_language=en|zh-Hans`，不得根据 notes 猜语言。在加入
+    `OnDeviceGateway` 前必须抽出可生成/共享的 contract，不能让两份 schema 继续手工漂移。
   - Every feature reads `processingLocation` and shows it in the UI ("Processed in cloud" /
     "Processed on this device").
   - Settings has a **Privacy → AI processing** screen with a disabled "On-device only" option and copy:
     *"On-device AI is planned. Until then, AI features send only the text/audio you choose to the cloud."*
   - No feature may assume network inside `AiGateway` callers; when the gateway reports no capability
-    (offline, quota exhausted), the UI degrades gracefully (hide button / queue / manual fallback).
+    (offline, quota exhausted), the UI degrades gracefully（当前 Profile Studio 保留 disabled button + 明确 hint，手写路径始终可用）。
 
 ### 1.2 Consent, transparency, and data flow
 
@@ -60,6 +64,8 @@ interface AiGateway {
 - Every AI-triggering button gets a small cloud glyph until on-device processing exists.
 - Never log prompt contents; diagnostics may record counts/latency/failure codes only, and must follow
   the existing safe-export rules (no profile content, no message text).
+- Profile Studio gateway requests disclose and send one daily rotating random client id for rate limits;
+  never reuse stable P2P `peerId` or profile identity as a cloud identifier.
 
 ### 1.3 Cost control and low-cost entry (design in now, even if unmetered at first)
 
@@ -75,8 +81,8 @@ API cost is the main scaling risk for a free app. Bake in the shape of the solut
 - **Small payloads:** send compact structured summaries, not raw dumps; cap voice memos at 60 s.
 - **Credits teaser (future, do not build yet):** one currency where jury duty (§5) or rewarded actions
   earn credits; credits fund metered AI use above the free tier. Goal: entry stays free/cheap for users
-  even if API cost is high; heavy AI users subsidize via participation or payment. Leave a
-  `CreditsLedger` stub interface next to `AiUsageLedger` so the economy can attach later.
+  even if API cost is high; heavy AI users subsidize via participation or payment. Add a credits
+  interface only when its first real caller is implemented; do not create an unused stub now.
 - **Model tiering:** the gateway may route cheap tasks (moderation pre-screen, translation) to a cheaper
   model tier than long-form generation. Keep the model id per `AiTask` type in one config object.
 
@@ -105,17 +111,25 @@ Implement in this order. Each feature is independently shippable.
 - Entry point: "Draft with AI" button near the bio/prompt editors.
 - Input sheet: free-text notes field ("29, engineer, climbing, cooking, new in town…"), optional tone
   picker (warm / witty / direct).
-- One `AiTask.ProfileDraft` call returns JSON: `{ bio, prompts: [{question, answer}] (≤10), chips:
-  {interests[], occupation?, education?, location?} }`. Validate against a schema with length caps before
-  touching UI state (follow the ChatJsonValidator patterns).
+- One `AiTask.ProfileDraftTask` call returns JSON aligned to the existing `UserProfile` model:
+  `{ bio, interests, work, school, hometown, prompts: [{key, answer}] (≤3) }`. `key` must be one of the
+  existing text prompt keys; `voice_intro` is excluded because AI cannot synthesize its audio. The Mac
+  gateway and Android both validate exact fields, types, prompt keys, item counts, response bytes, and
+  per-field length caps before profile state is touched.
 - Results land as **editable suggestions** — diff-style accept per field, never auto-save. Regenerate
   respects the §1.3 quota.
-- Offline: button hidden with a hint ("AI drafting needs internet — your profile is always editable by
-  hand").
-- Store nothing in the cloud; the drafted profile persists exactly like a hand-written one.
+- Offline / unconfigured / quota exhausted: button remains visible but disabled with an honest hint;
+  the profile stays editable by hand.
+- Gateway requests use `store=false`; do not claim this means no provider-side processing or blanket
+  zero retention. Drafts persist only after the user accepts fields and taps the existing Profile Save.
 
-**Done when:** a user can go from empty profile to a filled bio + prompts + chips in under a minute,
-every field hand-editable, schema-validated, quota-metered, and the flow is skippable entirely.
+**Current status (2026-07-19):** code path complete for explicit consent, notes/tone input, effective
+App/system output language, cloud-location copy, local quota, gateway call, strict validation, per-field
+editable acceptance, settings revocation, and no-auto-save behavior. Automated validator/ledger/policy/
+language tests pass. K70 completed a real provider call plus per-field rejection and no-auto-save restart
+checks. Still required before marking the feature fully done: K70/Mi10 cross-language generation,
+Mi10 real call, offline/error evidence on both ROMs, saved Profile P2P sync, and the 10-attempt boundary
+using [AI_GATEWAY_SETUP.md](AI_GATEWAY_SETUP.md).
 
 ---
 

@@ -15,6 +15,13 @@ val gitCommitCount = providers.exec {
     commandLine("git", "rev-list", "--count", "--first-parent", "HEAD")
 }.standardOutput.asText.get().trim().toIntOrNull() ?: 1
 
+// This is an app-owned gateway URL, never an OpenAI API key. Production builds must use HTTPS;
+// debug builds may use loopback through `adb reverse` for the Mac development proxy.
+val aiGatewayBaseUrl = providers.gradleProperty("LOCAL_CONNECT_AI_BASE_URL").orElse("").get()
+val escapedAiGatewayBaseUrl = aiGatewayBaseUrl
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 android {
     namespace = "com.localconnect.speedtest"
     compileSdk = 34
@@ -26,6 +33,7 @@ android {
         versionCode = gitCommitCount
         versionName = "0.1.$gitCommitCount"
         buildConfigField("String", "GIT_SHA", "\"$localGitSha\"")
+        buildConfigField("String", "AI_GATEWAY_BASE_URL", "\"$escapedAiGatewayBaseUrl\"")
     }
 
     // Release signing reads an untracked keystore.properties (storeFile/storePassword/

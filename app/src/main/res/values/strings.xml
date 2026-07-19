@@ -19,7 +19,7 @@
         <item quantity="other">附近有 %1$d 人 · 点头像查看</item>
     </plurals>
     <string name="radar_peer_loading">正在加载对方资料…</string>
-    <string name="home_privacy">端到端 · 设备直连 · 不上传云端</string>
+    <string name="home_privacy">连接与聊天设备直连 · 可选 AI 需单独同意</string>
     <string name="tab_discover">发现</string>
     <string name="tab_me">我</string>
     <string name="settings_title">设置</string>
@@ -31,6 +31,15 @@
     <string name="settings_diagnostics">诊断 &amp; 测速</string>
     <string name="settings_diagnostics_sub">链路、能力、测速记录与安全导出</string>
     <string name="settings_dev">DEV</string>
+    <string name="settings_ai_processing">AI 处理与隐私</string>
+    <string name="settings_ai_processing_sub">云端默认关闭；查看同意状态与数据边界</string>
+    <string name="ai_privacy_title">AI 处理与隐私</string>
+    <string name="ai_privacy_message_off">云端 AI 尚未获得你的同意。任何资料或聊天都不会自动发送。端侧 AI 仍在规划中。</string>
+    <string name="ai_privacy_message_on">你已允许在主动点击 AI 功能时，把你当次选择的文字、语气、当前 App 语言和每日轮换的随机限流 ID 发送到 Local Connect 网关，再由 OpenAI 在云端处理。不会自动发送完整资料、照片或聊天。服务端请求设置为不存储响应；提供商处理仍受其政策约束。端侧 AI 仍在规划中。</string>
+    <string name="ai_privacy_revoke">关闭云端 AI</string>
+    <string name="ai_privacy_revoked">云端 AI 同意已关闭</string>
+    <string name="ai_on_device_only">仅端侧处理（尚未开放）</string>
+    <string name="ai_on_device_only_sub">端侧 AI 正在规划；目前 AI 功能只会在你主动点击后发送你选择的文字。</string>
     <string name="diagnostics_title">统一诊断</string>
     <string name="diagnostics_subtitle">实时链路、能力、记录与安全导出</string>
     <string name="diagnostics_live_link">当前链路</string>
@@ -78,7 +87,7 @@
     <string name="connecting_step_secure_sub">密钥已在设备本地交换 · 端口随机化</string>
     <string name="connecting_step_link">正在校验链路</string>
     <string name="connecting_step_link_sub">快速连通性检查 · 随后进入聊天</string>
-    <string name="connecting_footer">所有数据都在设备之间直连，不经过互联网。</string>
+    <string name="connecting_footer">连接、资料与聊天设备直连；可选 AI 会另行征求云端处理同意。</string>
 
     <string name="host_title">主机模式</string>
     <string name="transport_wifi_direct">Wi-Fi Direct (no router)</string>
@@ -254,6 +263,44 @@
     <string name="profile_school_hint">在哪里上的学</string>
     <string name="profile_work_hint">工作 / 正在做的事</string>
     <string name="profile_hometown_hint">来自哪里</string>
+    <string name="ai_profile_card_title">AI Profile Studio</string>
+    <string name="ai_profile_draft_button">用 AI 起草</string>
+    <plurals name="ai_profile_ready">
+        <item quantity="other">云端处理 · 今日还可生成 %1$d 次 · 每项都由你确认</item>
+    </plurals>
+    <string name="ai_profile_offline">AI 起草需要联网；仍可继续手动编辑资料</string>
+    <string name="ai_profile_not_configured">AI 网关尚未配置；仍可继续手动编辑资料</string>
+    <string name="ai_profile_invalid_config">AI 网关配置不安全或无效</string>
+    <string name="ai_profile_quota">今日 10 次 AI 起草额度已用完；仍可手动编辑</string>
+    <string name="ai_consent_title">允许这次云端 AI 处理？</string>
+    <string name="ai_consent_message">你在下一步输入的资料笔记、所选语气、当前 App 语言和每日轮换的随机限流 ID 会发送到 Local Connect 网关，再由 OpenAI 在云端生成对应语言的建议。现有完整 Profile、照片和聊天不会发送，也不会自动保存或发给附近的人。服务端请求设置为不存储响应；提供商处理仍受其政策约束。你可随时在“设置 → AI 处理与隐私”关闭同意。</string>
+    <string name="ai_consent_continue">继续</string>
+    <string name="ai_consent_review_privacy">查看 AI 隐私</string>
+    <string name="ai_profile_input_title">告诉 AI 你想表达什么</string>
+    <string name="ai_profile_input_subtitle">只写愿意发送到云端的内容。AI 不会替你编造没有提供的事实。</string>
+    <string name="ai_profile_notes_hint">例如：29 岁，工程师，喜欢攀岩和做饭，刚搬到这里…</string>
+    <string name="ai_profile_notes_required">先写一点关于你的信息</string>
+    <string name="ai_profile_tone_title">语气</string>
+    <string name="ai_tone_warm">温暖</string>
+    <string name="ai_tone_witty">风趣</string>
+    <string name="ai_tone_direct">直接</string>
+    <string name="ai_cloud_notice_short">发送上面的文字、语气、当前 App 语言和每日随机限流 ID · 经 Local Connect 网关云端处理</string>
+    <string name="ai_generate">生成建议</string>
+    <string name="ai_profile_generating">正在生成可编辑建议…</string>
+    <string name="ai_profile_result_title">选择并修改建议</string>
+    <string name="ai_profile_result_source">云端生成 · %1$s · 不会自动保存</string>
+    <string name="ai_apply_selected">应用选中项</string>
+    <string name="ai_field_bio">一句话介绍</string>
+    <string name="ai_field_interests">兴趣</string>
+    <string name="ai_field_work">工作</string>
+    <string name="ai_field_school">学校</string>
+    <string name="ai_field_hometown">来自哪里</string>
+    <string name="ai_field_prompt">Prompt · %1$s</string>
+    <string name="ai_profile_applied">建议已填入编辑器；点击保存后才会写入资料</string>
+    <string name="ai_error_rate_limited">AI 网关暂时限流，请稍后再试</string>
+    <string name="ai_error_invalid_response">AI 返回格式不安全，未修改你的资料</string>
+    <string name="ai_error_unavailable">AI 服务暂时不可用；你的资料没有被修改</string>
+    <string name="ai_error_network">无法连接 AI 网关；请检查网络或 Mac 代理</string>
     <string name="profile_faith_label">信仰 / 世界观</string>
     <string name="profile_looking_for_label">想找什么关系</string>
     <string name="profile_future_label">之后想做什么</string>
@@ -489,7 +536,7 @@
     <string name="onboard_enter">进入 LocalConnect</string>
     <string name="onboard_status_ok">已就绪</string>
     <string name="onboard_status_missing">未授权</string>
-    <string name="onboard_privacy_note">所有数据设备间直连传输，不经过任何服务器</string>
+    <string name="onboard_privacy_note">附近连接、资料与聊天设备间直连；可选 AI 仅在你主动同意后使用云端</string>
     <string name="radar_bt_off">蓝牙未开启 · 点这里开启</string>
     <string name="presence_channel_name">可被发现</string>
     <string name="presence_notif_title">可被发现已开启</string>

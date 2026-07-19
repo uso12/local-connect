@@ -1,9 +1,9 @@
 # Local Connect 真实硬件测试矩阵
 
 > **文档状态：CURRENT / 当前唯一硬件验收范围。**
-> **最后更新：2026-07-15。**
-> **已完成：** 已把测试计划收敛到现有两台安卓手机和一台 Mac；历史 session 已在这两类小米/红米设备上暴露过 BLE、权限、音频和媒体兼容问题。
-> **未完成：** 当前工作树尚未按本矩阵完整跑完并留存结果。
+> **最后更新：2026-07-19。**
+> **已完成：** 已把测试计划收敛到现有两台安卓手机和一台 Mac；历史 session 已在这两类小米/红米设备上暴露过 BLE、权限、音频和媒体兼容问题。2026-07-18 用户确认已完成本轮最小双机回归 N1–N3、N7–N8。
+> **未完成：** N4–N6、完整 N1–N8 留证及“交换角色重复 5 次”发布门禁尚未归档；本次用户确认没有附逐轮 logcat/截图，因此不把最小回归写成完整验收。
 > **已舍弃或暂停：** iPhone、iPad、HarmonyOS、额外安卓机、专用路由器和硬件实验室测试；除非以后真实获得相应设备，否则不得把它们写成当前阻塞项。
 
 ## 可用设备
@@ -21,7 +21,7 @@
 在项目根目录执行：
 
 ```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 ./gradlew assembleDebug lintDebug testDebugUnitTest --continue
 ```
@@ -31,6 +31,8 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 - `assembleDebug`：通过。
 - `lintDebug`：通过，0 error / 160 warnings。
 - `testDebugUnitTest`：`NO-SOURCE`，不等于测试通过，而是没有测试源。
+
+2026-07-19 当前 AI/ACK 工作树增量：`testDebugUnitTest` 67 tests 通过；AI gateway 6 个 Python tests 通过；带 loopback endpoint 的 `assembleDebug` 通过。2026-07-18 的 R8 `assembleRelease` 与 `lintDebug` 0/0 基线仍保留，但语言 contract 改动后尚未重跑 release/lint。Release 仍 unsigned，不等于可发布签名包。
 
 查看设备并安装：
 
@@ -78,6 +80,18 @@ K70 Ultra 曾使用序列号 `BU9HLF59DETKY94H`；序列号可能随 ADB 环境�
 | C3 | 图片/视频消息 | 双方互发并中断一次 | 有进度、失败和重试；媒体不崩溃；会话退出后的清理符合提示 |
 | C4 | 实时语音 | A/B 分别发起，检查双向声音、回声、路由 | 两边都能听到；结束后麦克风释放；不无限重连 |
 | C5 | 实时视频 | A/B 分别发起并维持 3 分钟 | 双向画面、退出释放相机；记录卡顿/延迟；当前只作为实验功能验收 |
+
+## AI Profile Studio 验收
+
+| 编号 | 场景 | 通过标准 |
+| --- | --- | --- |
+| A1 | 首次同意/取消 | 取消 consent 不发送请求；同意后只发送当次 notes + tone + 当前 App 语言；设置中可关闭同意 |
+| A2 | 建议编辑/保存 | 每个字段可单独取消、修改、应用；应用不自动保存；点原 Save 后才持久化 |
+| A3 | 断网/网关停止 | 明确提示需要网络或网关；手动 Profile 编辑、保存和 P2P 连接不受影响 |
+| A4 | schema/额度 | 未知字段/超长结果不修改 Profile；第 10 次后显示当日额度用完；Mac 网关限流独立生效 |
+| A5 | 输出语言 | 英文 UI + 中文 notes 仍输出英文；中文 UI + 英文 notes 仍输出简体中文；两台 ROM 各跑一次 |
+
+运行 Mac loopback 网关、给两台设备做 `adb reverse`、构建 endpoint 以及保留证据的命令见 [AI_GATEWAY_SETUP.md](AI_GATEWAY_SETUP.md)。当前 K70 已局部通过 A1（取消不扣额度）、A2（取消工作字段不覆盖；应用但不保存后重启恢复）和一次真实 provider 生成；K70 网关断开路径确认手写编辑继续可用，但按设计消耗一次尝试。Mi 10 仅完成页面布局检查，A5 与完整 A1–A4 双机归档仍未完成。
 
 ## Mac 上应保留的证据
 

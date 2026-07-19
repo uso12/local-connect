@@ -113,8 +113,8 @@ class ChatSession(
     private val pendingSendResults =
         Collections.synchronizedMap(mutableMapOf<String, PendingSendResult>())
 
-    /** ACK/NACK that raced ahead of the sender registering its callback: null = success. */
-    private val earlySendResults = Collections.synchronizedMap(mutableMapOf<String, String?>())
+    /** ACK/NACK that raced ahead of the sender registering its callback. */
+    private val earlySendResults = EarlySendResultBuffer()
     private val ackTimeoutExecutor = Executors.newSingleThreadScheduledExecutor()
     private val helloLock = Object()
 
@@ -760,8 +760,8 @@ class ChatSession(
 
     private fun awaitRemoteResult(fileId: String, onDone: (Boolean, String?) -> Unit) {
         // The receiver may ACK between our last chunk hitting the socket and this registration.
-        earlySendResults.remove(fileId)?.let { error ->
-            onDone(error == null, error)
+        earlySendResults.take(fileId)?.let { result ->
+            onDone(result.ok, result.error)
             return
         }
         if (ackTimeoutExecutor.isShutdown) return
@@ -774,10 +774,10 @@ class ChatSession(
         pendingSendResults[fileId] = PendingSendResult(onDone, timeout)
         // Close the race where the ACK landed between the early-result check above and the
         // registration: consume it now or the timeout would report a false failure.
-        earlySendResults.remove(fileId)?.let { error ->
+        earlySendResults.take(fileId)?.let { result ->
             pendingSendResults.remove(fileId)?.let { pending ->
                 pending.timeout.cancel(false)
-                pending.onDone(error == null, error)
+                pending.onDone(result.ok, result.error)
             }
         }
     }
@@ -811,7 +811,7 @@ class ChatSession(
             pending.timeout.cancel(false)
             pending.onDone(ok, error)
         } else if (queuedFileSends.contains(fileId)) {
-            earlySendResults[fileId] = if (ok) null else error
+            earlySendResults.record(fileId, ok, error)
         }
     }
 
