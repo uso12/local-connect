@@ -8,8 +8,10 @@
 > **2026-07-16 Phase 1 防御更新：** `phase1/protocol-defense` 已实现按帧类型上限、SignalChannel 有界 UTF-8 行读取、HELLO/Profile/File JSON schema 与深度/字段/字符串限制、分块 offset/total/metadata 校验，以及图片/音频 moderation 文件采样读取；新增 18 个 JVM tests。尚未经过两机矩阵，不把本更新视为 N1–N8 验收。
 > **2026-07-16 Phase 1 BLE 生命周期更新：** `phase1/ble-lifecycle-lint` / `e571d18` 已加入进程级单扫描租约，把 20 秒无条件 advertiser 重建改为启动失败/超时或完整 Profile GATT 会话结束后的一次性恢复，并将 Android lint 从 161 warnings 清到 0；当前共 30 个 JVM tests。缓存扫描事件流、Bluetooth 状态恢复及 N1–N8 两机验收仍未完成，详见 [PHASE1_BLE_LIFECYCLE_LINT.md](PHASE1_BLE_LIFECYCLE_LINT.md)。
 > **2026-07-16 Phase 2 代码更新：** `phase2/core-ui` / `0941a8b` 已实现样例级 Peer Profile、Owner preview/自适应媒体网格、Radar selected card/`+N`、紧凑 Chat header/composer/连接 banner、真实 Voice amplitude metadata/waveform 和统一 Diagnostics；clean gate 为 41 tests、lint 0/0。K70/Mi10 逐屏截图与真机交互验收仍待完成，详见 [PHASE2_CORE_UI.md](PHASE2_CORE_UI.md)。
-> **已完成：** 相关 session 全量盘点与去重、当前代码复核、Mac 构建/Lint 刷新、文档归档；产品代码已具备 BLE presence + scan、按需 Wi‑Fi Direct、stable peerId、Radar/Profile/Chat/媒体 MVP。
-> **未完成：** 两机完整回归、稳定 BLE 状态机、请求持久化、会话身份认证与全链路加密、Phase 2 真机截图验收、自动测试 CI、生产级实时音视频。
+> **2026-07-18 最小双机回归与 ACK 修复：** 用户确认已在现有 K70 Ultra + Mi 10 上完成本轮最小双机回归（N1–N3、N7–N8）；本次没有逐轮日志/截图归档，因此不扩大表述为完整 N1–N8 或重复 5 次验收。随后修复 `ChatSession` 的 early ACK/NACK 竞态：成功 ACK 不再以 nullable map value 表示，并新增成功/失败提前到达测试。
+> **2026-07-19 AI MVP 验证与语言修复：** K70 已完成一次真实 provider 生成、取消字段不覆盖和应用但不保存后重启恢复；随后把输出语言从“模型猜 notes 语言”改为严格 `output_language=en|zh-Hans`，来源为当前 App/系统语言，并更新同意文案。当前 Android 67 个 JVM tests 与网关 6 个 Python tests 通过；Mi 10 真实生成、两机交叉语言与完整 A1–A5 仍待验收。运行边界见 [AI_GATEWAY_SETUP.md](AI_GATEWAY_SETUP.md)。
+> **已完成：** 相关 session 全量盘点与去重、当前代码复核、Mac 构建/Lint 刷新、文档归档；产品代码已具备 BLE presence + scan、按需 Wi-Fi Direct、stable peerId、Radar/Profile/Chat/媒体 MVP，以及可构建的安全 AI 网关/Profile Studio MVP。
+> **未完成：** 完整 N1–N8 留证与重复 5 次门禁、稳定 BLE 状态机、请求持久化、会话身份认证与全链路加密、Phase 2 真机截图验收、AI 中英文双机验收、生产 AI gateway、CI 实际运行记录、生产级实时音视频。
 > **已舍弃或暂停：** 旧固定 host/client 普通用户流程、预先创建 Wi‑Fi Direct 群、`startDualPresence`、name 作为身份、Profile 大媒体 base64/大 BLE、PROFILE_CHUNK、UDP 实时音视频、Tinder 单人卡片栈、当前阶段的 iOS/HarmonyOS 实施。具体起始时间见本文“已舍弃与暂停”。
 
 ## 1. 本文如何处理两份回答的差异
@@ -42,7 +44,7 @@
 | Voice playback | 大部分完成 | 暂停/继续/进度/重播与真实 recorder amplitude waveform 已有；仍缺 scrub、倍速、audio focus/route 与录音锁定反馈 |
 | Diagnostics consolidation | 代码完成，待真机 | 设置直达统一控制台，含传输 selector、live link、capability、records、安全 export、version/Git/device；真实测试记录仍待两机验证 |
 | Lint gate | 已清零 | `e571d18` 的全新报告为 0 errors / 0 warnings；依赖版本检查有 Phase 4 显式策略，adaptive-icon 例外按路径限定 |
-| Automated tests/CI | 部分完成 | 当前 41 个 JVM tests（protocol/bounds/schema/profile/lifecycle/UI policy/waveform/diagnostics export）；仍无 instrumentation tests 和 CI |
+| Automated tests/CI | 部分完成 | 当前 67 个 JVM tests（含 protocol/bounds/schema/profile/lifecycle/UI policy/waveform/diagnostics export/ACK/AI policy+schema+ledger+output language）及 6 个网关 Python tests；仍无 instrumentation tests 和 CI 实际运行记录 |
 | Source-control cleanup | 已固定基线 | Phase 0 已用备份分支和分类 commits 固定原脏树；当前 Phase 2 工作在 `phase2/core-ui`，用户的 `doc/ADB_DEVICE_WORKFLOW.md` 保持未跟踪且未被改动 |
 
 ## 2. 唯一真实硬件范围
@@ -148,6 +150,7 @@
 | Consent | 前台确认页、后台通知、nonce | 通知丢 BLE address、固定 notification id、多请求队列、进程死亡恢复 |
 | 配对安全 | BLE ECDH/AES-GCM、client pairing code | host clean UI 不显示 code；无实际双端核对；TCP 未加密/认证 |
 | Profile | 文件化媒体、样例 hero/chips/content、Owner preview、容器自适应网格 | K70/Mi10 渐进头像/媒体截图验收 |
+| AI Profile Studio | app-owned gateway、cloud consent、双端 schema、严格 App/系统输出语言、日额度、逐字段可编辑应用且不自动保存；K70 一次真实请求与不自动保存通过 | Mi 10 真实请求、两机交叉语言/断网/保存/P2P 同步、生产 HTTPS gateway/认证/持久预算 |
 | Radar | 多头像、去重、stale eviction、selected card、loading/retry、`+N` policy | `+N` 渲染 fixture、两机截图与 clone 回归 |
 | Chat | 基本消息/媒体、紧凑 header/composer、连接恢复 banner | delivered/failed/retry、日期/unread、后台通知、持久会话、控制帧优先级 |
 | Voice | 暂停/继续/进度/重播、真实 amplitude metadata/waveform | scrub、倍速、audio focus/route、录音取消锁定 |
@@ -167,7 +170,7 @@
 - SignalChannel 已从无界 `readLine()` 迁移为有界 UTF-8 行读取；仍是 V4 文本行协议，尚未版本化为长度前缀帧。
 - control/chat/file 优先级或分通道；当前单 sendExecutor 可让大 Profile 视频阻塞文字和挂断。
 - 进程死亡后的文件续传、pending request 和 chat/session 恢复。
-- 单元测试、协议 parser/fuzz tests、instrumentation tests、CI。
+- 协议 fuzz tests、instrumentation tests、CI 实际运行记录。
 - Phase 2 样例 UI 的 K70/Mi10 逐屏截图、真实麦克风波形和 Diagnostics 双机验收。
 - 生产级实时音视频。
 - 完整 accessibility、200% 字体、横屏/分屏、TalkBack、RTL 和资源清理。

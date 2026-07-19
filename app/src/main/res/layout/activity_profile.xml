@@ -72,6 +72,44 @@
                 app:icon="@drawable/ic_user"
                 app:iconGravity="textStart" />
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:drawablePadding="10dp"
+                    android:gravity="center_vertical"
+                    android:text="@string/ai_profile_card_title"
+                    android:textColor="@color/white_2"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    app:drawableStartCompat="@drawable/ic_sparkles" />
+
+                <TextView
+                    android:id="@+id/textAiAvailability"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:textColor="@color/grey_1"
+                    android:textSize="12.5sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/buttonDraftWithAi"
+                    style="@style/Widget.LC.Button.Outline"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/ai_profile_draft_button"
+                    app:icon="@drawable/ic_cloud"
+                    app:iconGravity="textStart" />
+            </LinearLayout>
+
             <!-- ===== Vitals ===== -->
             <TextView
                 android:layout_width="wrap_content"

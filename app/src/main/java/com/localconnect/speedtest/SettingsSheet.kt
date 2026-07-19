@@ -6,10 +6,13 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.Toast
+import android.widget.FrameLayout
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.localconnect.speedtest.diagnostics.DiagnosticsActivity
+import com.localconnect.speedtest.ai.AiConsentStore
 import com.localconnect.speedtest.i18n.LocaleManager
 import com.localconnect.speedtest.moderation.KeywordModerator
 
@@ -43,6 +46,7 @@ class SettingsSheet : BottomSheetDialogFragment() {
 
         view.findViewById<TextView>(R.id.textLanguageValue).text = currentLanguageLabel()
         view.findViewById<View>(R.id.rowLanguage).setOnClickListener { showLanguageDialog() }
+        view.findViewById<View>(R.id.rowAiProcessing).setOnClickListener { showAiPrivacyDialog() }
 
         view.findViewById<View>(R.id.rowDiagnostics).setOnClickListener {
             startActivity(Intent(ctx, DiagnosticsActivity::class.java))
@@ -77,6 +81,26 @@ class SettingsSheet : BottomSheetDialogFragment() {
                 activity?.recreate()
             }
             .show()
+    }
+
+    private fun showAiPrivacyDialog() {
+        val ctx = requireContext()
+        val consented = AiConsentStore.hasCloudConsent(ctx)
+        val view = layoutInflater.inflate(R.layout.dialog_ai_privacy, FrameLayout(ctx), false)
+        view.findViewById<TextView>(R.id.textAiPrivacyMessage).setText(
+            if (consented) R.string.ai_privacy_message_on else R.string.ai_privacy_message_off,
+        )
+        val builder = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.ai_privacy_title)
+            .setView(view)
+            .setPositiveButton(android.R.string.ok, null)
+        if (consented) {
+            builder.setNegativeButton(R.string.ai_privacy_revoke) { _, _ ->
+                AiConsentStore.setCloudConsent(ctx, false)
+                Toast.makeText(ctx, R.string.ai_privacy_revoked, Toast.LENGTH_SHORT).show()
+            }
+        }
+        builder.show()
     }
 
     companion object {

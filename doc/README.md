@@ -1,10 +1,17 @@
 # Local Connect 文档索引（短书目录）
 
 > **文档状态：CURRENT / 当前唯一入口。**
-> **建立时间：2026-07-15；最后更新：2026-07-18（新增 AI 功能规格、商业合规与变现两份规划文档，并补登 ADB 工作流与连接延迟诊断；索引改为按类别组织）。**
-> **已完成：** 根目录历史文档已分类；工程事实、阶段执行记录、产品/商业规划、操作手册和对外材料各有唯一入口。
+> **建立时间：2026-07-15；最后更新：2026-07-19（新增从零入口与附录索引；AI Profile 输出语言改为严格跟随当前 App/系统语言）。**
+> **已完成：** 根目录历史文档已分类；工程事实、阶段执行记录、产品/商业规划、操作手册、附录和对外材料各有唯一入口。
 > **未完成：** 威胁模型、完整 BLE GATT/UserProfile schema、发布手册仍需在实现相应功能时补齐。
 > **已舍弃或暂停：** iOS/HarmonyOS 实施、旧 V3/V4 逐轮计划、旧单人卡片栈 UI 方向不再放在当前文档区。
+
+## 零、从零开始
+
+| 文档 | 一句话用途 |
+| --- | --- |
+| [START_FROM_SCRATCH.md](START_FROM_SCRATCH.md) | 新机器、新终端、新 AI coding session 的完整构建/运行/双机验收入口 |
+| [APPENDIX_INDEX.md](APPENDIX_INDEX.md) | 当前事实、代码入口、AI contract、命令、产物与历史归档索引 |
 
 ## 一、工程事实（判断"代码现在是什么状态"从这里开始）
 
@@ -39,6 +46,8 @@
 | --- | --- |
 | [ADB_DEVICE_WORKFLOW.md](ADB_DEVICE_WORKFLOW.md) | Mac 上构建、安装、拷贝 APK 到两台测试机的速查手册 |
 | [CONNECT_LATENCY_DIAGNOSIS.md](CONNECT_LATENCY_DIAGNOSIS.md) | 「连接为什么慢」全链路诊断：耗时在串行往返与固定延时，不在无线距离 |
+| [AI_GATEWAY_SETUP.md](AI_GATEWAY_SETUP.md) | 安全 AI 网关 + Profile Studio 的数据边界、Mac 启动、两机安装与验收手册 |
+| [APPENDIX_INDEX.md](APPENDIX_INDEX.md) | 操作手册之外的代码/contract/产物附录速查 |
 
 ## 五、对外材料
 

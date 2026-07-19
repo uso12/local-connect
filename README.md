@@ -1,15 +1,15 @@
 # Local Connect
 
-> **文档状态：当前入口（更新于 2026-07-16）**
+> **文档状态：当前入口（更新于 2026-07-19）**
 >
-> **已完成：** 代码已具备 Android 本地直连、BLE 附近发现、按需建立 Wi-Fi 链路、文字/媒体传输和 V4 协议骨架。
+> **已完成：** 代码已具备 Android 本地直连、BLE 附近发现、按需建立 Wi-Fi 链路、文字/媒体传输、V4 协议骨架，以及可选且需明确同意的 AI Profile Studio MVP。
 >
-> **未完成：** 双机完整回归、可靠的同时广播与扫描、用户可验证配对、完整认证与加密、设计稿全部对齐、自动化测试覆盖。
+> **未完成：** 双机完整回归、用户可验证配对、完整认证与加密、设计稿全部对齐、AI 中英文双机验收与生产 gateway。
 >
 > **已舍弃或暂停：** V3 手动 Host/Client 主流程、固定凭据、姓名作为设备身份、BLE 承载大文件、单人卡片式发现页；iOS/HarmonyOS/额外设备适配因当前硬件范围暂停。
 > 当前结论与优先级以 [项目现状与综合审计](doc/CURRENT_STATE_AND_AUDIT.md) 为准；旧计划集中在 [doc/old](doc/old/README.md)。
 
-Local Connect 是一个 Android 端离线近场通信原型。它不依赖云端账号或业务服务器，通过 BLE 发现附近设备，再按需建立 Wi-Fi Direct/局域网链路传输资料、消息和媒体。
+Local Connect 是一个 Android 端离线优先的近场通信原型。核心连接不依赖云端账号或业务服务器：通过 BLE 发现附近设备，再按需建立 Wi-Fi Direct/局域网链路传输资料、消息和媒体。可选 AI Profile Studio 只有在用户主动点击并同意后，才把当次输入的 notes 经自有网关发送到云端；它不是 P2P 主链路的依赖。
 
 ## 当前硬件范围
 
@@ -19,7 +19,7 @@ Local Connect 是一个 Android 端离线近场通信原型。它不依赖云端
 - Xiaomi Mi 10
 - 一台 Mac（构建、ADB、日志采集）
 
-因此当前完成标准是“两台 Android 手机在交换主客角色后都能通过”；iPhone、HarmonyOS、平板、多节点实验室、云端和专用路由器不作为当前阻塞项。完整步骤见 [双安卓 + Mac 测试矩阵](doc/HARDWARE_TEST_MATRIX.md)。
+因此核心 P2P 完成标准是“两台 Android 手机在交换主客角色后都能通过”；iPhone、HarmonyOS、平板、多节点实验室和专用路由器不作为当前阻塞项。AI MVP 只额外使用同一台 Mac 运行 loopback gateway，不要求新增硬件。完整步骤见 [双安卓 + Mac 测试矩阵](doc/HARDWARE_TEST_MATRIX.md)。
 
 ## 当前架构
 
@@ -41,12 +41,12 @@ Android A                          Android B
 
 ### 隐私与安全边界
 
-当前数据以本地设备直连为目标，不经过 Local Connect 云端服务器。但“本地直连”不等于已经完成安全通信：现有 pairing code、nonce gate 和协议校验仍属于原型能力，尚未形成双方用户可验证的配对、完整对端认证或经过审计的端到端加密。不要在完成这些工作前宣称“他人绝对无法读取”。
+连接、Profile 同步、聊天和媒体以本地设备直连为目标，不经过 Local Connect 云端服务器。但“本地直连”不等于已经完成安全通信：现有 pairing code、nonce gate 和协议校验仍属于原型能力，尚未形成双方用户可验证的配对、完整对端认证或经过审计的端到端加密。可选 AI 是独立的云端边界，只发送用户当次主动输入的 notes、tone、当前 App 语言和每日轮换的随机限流 ID；密钥只在 Mac/服务端 gateway，详见 [AI 网关手册](doc/AI_GATEWAY_SETUP.md)。
 
 ## 在当前 Mac 上构建
 
 ```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 ./gradlew assembleDebug lintDebug testDebugUnitTest --continue
 ```
@@ -81,10 +81,13 @@ RSSI 只能用于“更近/更远”的粗粒度提示。室内墙体、人体�
 
 ## 文档入口
 
+- [从零开始](doc/START_FROM_SCRATCH.md)：新机器、新终端、新 AI session 的完整构建、运行与验收入口。
+- [附录索引](doc/APPENDIX_INDEX.md)：当前代码入口、AI contract、命令、产物与历史文档速查。
 - [独立项目展示页](local-connect-showcase.html)：单文件展示页，可离线直接打开，支持自适应主题、移动端阅读和打印导出 PDF；另有深/浅两张长图 PNG（`local-connect-showcase-dark/light.png`）用于聊天工具直接发送。
 - [项目现状与综合审计](doc/CURRENT_STATE_AND_AUDIT.md)：合并 11:52 初审与完整 session/code 审计后的当前结论；2026-07-16 已回写复审修正项。
 - [双安卓 + Mac 测试矩阵](doc/HARDWARE_TEST_MATRIX.md)：唯一现实硬件下的验收步骤。
 - [V4 协议](doc/LOCAL_CONNECT_PROTOCOL_V4.md)：当前协议格式、已有能力与安全缺口。
+- [安全 AI 网关与 Profile Studio](doc/AI_GATEWAY_SETUP.md)：Mac gateway、ADB reverse、数据边界和验收步骤。
 - [文档索引](doc/README.md)：当前文档和维护规则。
 - [历史归档](doc/old/README.md)：过时、被替代或暂停的计划及原因。
 

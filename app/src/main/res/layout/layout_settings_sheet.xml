@@ -55,6 +55,19 @@
 
     <View style="@style/LC.SettingDivider" />
 
+    <!-- AI processing privacy boundary -->
+    <LinearLayout android:id="@+id/rowAiProcessing" style="@style/LC.SettingRow"
+        android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+        <ImageView style="@style/LC.SettingIcon" android:contentDescription="@null" android:src="@drawable/ic_sparkles" app:tint="@color/grey_1" />
+        <LinearLayout style="@style/LC.SettingText">
+            <TextView style="@style/LC.SettingTitle" android:text="@string/settings_ai_processing" />
+            <TextView style="@style/LC.SettingSub" android:text="@string/settings_ai_processing_sub" />
+        </LinearLayout>
+        <ImageView style="@style/LC.SettingChevron" android:contentDescription="@null" android:src="@drawable/ic_chevron_right" app:tint="@color/grey_3" />
+    </LinearLayout>
+
+    <View style="@style/LC.SettingDivider" />
+
     <!-- Language -->
     <LinearLayout android:id="@+id/rowLanguage" style="@style/LC.SettingRow"
         android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">

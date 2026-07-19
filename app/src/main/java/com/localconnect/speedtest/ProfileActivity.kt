@@ -36,6 +36,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.localconnect.speedtest.ai.AiAvailability
+import com.localconnect.speedtest.ai.AiConsentStore
+import com.localconnect.speedtest.ai.AiFailure
+import com.localconnect.speedtest.ai.AiGateway
+import com.localconnect.speedtest.ai.AiGatewayException
+import com.localconnect.speedtest.ai.AiGatewayFactory
+import com.localconnect.speedtest.ai.AiOutputLanguage
+import com.localconnect.speedtest.ai.AiProfileStudioUi
+import com.localconnect.speedtest.ai.AiResult
+import com.localconnect.speedtest.ai.AiTask
+import com.localconnect.speedtest.ai.AiUsageLedger
+import com.localconnect.speedtest.ai.ProfileDraftSelection
+import com.localconnect.speedtest.ai.ProfileTone
 import com.localconnect.speedtest.databinding.ActivityProfileBinding
 import com.localconnect.speedtest.media.VideoTranscoder
 import kotlinx.coroutines.Dispatchers
@@ -53,10 +66,13 @@ import com.localconnect.speedtest.model.UserProfile
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 
 class ProfileActivity : LocalizedActivity() {
 
     private lateinit var binding: ActivityProfileBinding
+    private lateinit var aiGateway: AiGateway
+    private lateinit var aiUsageLedger: AiUsageLedger
     private var avatarB64: String = ""
 
     // Vitals fields live in a bottom-sheet (sheet_edit_vitals) so the main screen can show clean
@@ -217,6 +233,8 @@ class ProfileActivity : LocalizedActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityProfileBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        aiGateway = AiGatewayFactory.create(this)
+        aiUsageLedger = AiUsageLedger.get(this)
 
         vitalsSheetView = layoutInflater.inflate(R.layout.sheet_edit_vitals, binding.root, false)
         editName = vitalsSheetView.findViewById(R.id.editName)
@@ -306,9 +324,142 @@ class ProfileActivity : LocalizedActivity() {
         binding.rowVitalGoal.setOnClickListener { showVitalsSheet() }
         binding.buttonSave.setOnClickListener { save() }
         binding.buttonPreviewProfile.setOnClickListener { previewProfile() }
+        binding.buttonDraftWithAi.setOnClickListener { startAiProfileStudio() }
+        updateAiAvailability()
         // Bottom tabs: "Me" is the current screen; "Discover" returns to the home.
         binding.tabDiscover.setOnClickListener { finish() }
         binding.tabMe.setOnClickListener { /* already here */ }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::aiGateway.isInitialized) updateAiAvailability()
+    }
+
+    private fun startAiProfileStudio() {
+        if (binding.buttonDraftWithAi.isEnabled.not()) return
+        if (AiConsentStore.hasCloudConsent(this)) {
+            showAiProfileInput()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.ai_consent_title)
+            .setMessage(R.string.ai_consent_message)
+            .setPositiveButton(R.string.ai_consent_continue) { _, _ ->
+                AiConsentStore.setCloudConsent(this, true)
+                showAiProfileInput()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .setNeutralButton(R.string.ai_consent_review_privacy) { _, _ -> showAiPrivacyExplanation() }
+            .show()
+    }
+
+    private fun showAiPrivacyExplanation() {
+        val view = layoutInflater.inflate(R.layout.dialog_ai_privacy, binding.root, false)
+        view.findViewById<TextView>(R.id.textAiPrivacyMessage).setText(R.string.ai_privacy_message_off)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.ai_privacy_title)
+            .setView(view)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    private fun showAiProfileInput() {
+        AiProfileStudioUi.showInput(this) { notes, tone ->
+            generateAiProfile(notes, tone)
+        }
+    }
+
+    private fun generateAiProfile(notes: String, tone: ProfileTone) {
+        if (aiGateway.availability() !is AiAvailability.Ready) {
+            updateAiAvailability()
+            return
+        }
+        val progress = showBlockingProgress(getString(R.string.ai_profile_generating))
+        lifecycleScope.launch {
+            try {
+                val consumed = withContext(Dispatchers.IO) { aiUsageLedger.tryConsumeProfileDraft() }
+                if (!consumed) {
+                    runCatching { progress.dismiss() }
+                    return@launch
+                }
+                updateAiAvailability()
+                val outputLanguage = AiOutputLanguage.fromLanguageTag(
+                    resources.configuration.locales[0].toLanguageTag(),
+                )
+                val result = aiGateway.complete(AiTask.ProfileDraftTask(notes, tone, outputLanguage))
+                val profileResult = result as? AiResult.ProfileDraftResult
+                    ?: throw AiGatewayException(AiFailure.INVALID_RESPONSE, "unexpected AI result")
+                runCatching { progress.dismiss() }
+                AiProfileStudioUi.showResult(this@ProfileActivity, profileResult, ::applyAiProfileSelection)
+            } catch (e: CancellationException) {
+                runCatching { progress.dismiss() }
+                throw e
+            } catch (e: AiGatewayException) {
+                runCatching { progress.dismiss() }
+                Toast.makeText(this@ProfileActivity, aiErrorMessage(e.failure), Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {
+                runCatching { progress.dismiss() }
+                Toast.makeText(this@ProfileActivity, R.string.ai_error_unavailable, Toast.LENGTH_LONG).show()
+            } finally {
+                updateAiAvailability()
+            }
+        }
+    }
+
+    private fun applyAiProfileSelection(selection: ProfileDraftSelection) {
+        selection.bio?.let(editBio::setText)
+        selection.interests?.let(editInterests::setText)
+        selection.work?.let(editWork::setText)
+        selection.school?.let(editSchool::setText)
+        selection.hometown?.let(editHometown::setText)
+        selection.prompts.forEach { suggestion ->
+            val matching = profileBlocks
+                .filterIsInstance<EditorBlock.Prompt>()
+                .firstOrNull { selectedKey(it.row.spinner, ProfileOptions.promptKeys) == suggestion.key }
+            val blank = profileBlocks
+                .filterIsInstance<EditorBlock.Prompt>()
+                .firstOrNull { it.row.answer.text.toString().isBlank() && it.row.audioB64.isBlank() }
+            val target = matching ?: blank ?: if (countPromptBlocks() < UserProfile.MAX_PROMPTS) {
+                EditorBlock.Prompt(createPromptRow(ProfilePrompt())).also { profileBlocks.add(it) }
+            } else {
+                null
+            }
+            target?.row?.spinner?.setSelection(ProfileOptions.promptKeys.indexOf(suggestion.key).coerceAtLeast(0))
+            target?.row?.answer?.setText(suggestion.answer)
+        }
+        if (selection.prompts.isNotEmpty()) renderProfileBlocks()
+        refreshVitalsRows()
+        Toast.makeText(this, R.string.ai_profile_applied, Toast.LENGTH_LONG).show()
+    }
+
+    private fun updateAiAvailability() {
+        val remaining = aiUsageLedger.remainingProfileDrafts()
+        val message = when {
+            remaining <= 0 -> R.string.ai_profile_quota
+            else -> when (val state = aiGateway.availability()) {
+                is AiAvailability.Ready -> null
+                is AiAvailability.Unavailable -> when (state.reason) {
+                    AiFailure.NOT_CONFIGURED -> R.string.ai_profile_not_configured
+                    AiFailure.INVALID_CONFIGURATION -> R.string.ai_profile_invalid_config
+                    AiFailure.OFFLINE -> R.string.ai_profile_offline
+                    else -> R.string.ai_error_unavailable
+                }
+            }
+        }
+        binding.buttonDraftWithAi.isEnabled = message == null
+        binding.textAiAvailability.text = if (message == null) {
+            resources.getQuantityString(R.plurals.ai_profile_ready, remaining, remaining)
+        } else {
+            getString(message)
+        }
+    }
+
+    private fun aiErrorMessage(failure: AiFailure): Int = when (failure) {
+        AiFailure.RATE_LIMITED, AiFailure.QUOTA_EXHAUSTED -> R.string.ai_error_rate_limited
+        AiFailure.INVALID_RESPONSE -> R.string.ai_error_invalid_response
+        AiFailure.NETWORK, AiFailure.OFFLINE -> R.string.ai_error_network
+        else -> R.string.ai_error_unavailable
     }
 
     private fun showVitalsSheet() {
