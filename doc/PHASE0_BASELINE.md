@@ -1,3 +1,5 @@
+**English** | [简体中文](PHASE0_BASELINE.zh-CN.md)
+
 # Phase 0 Recoverable Baseline
 
 Fixed on 2026-07-16 (America/Chicago).

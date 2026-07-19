@@ -1,49 +1,52 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Local Connect
 
-> **文档状态：当前入口（更新于 2026-07-19）**
+> **Status:** active Android prototype, updated July 19, 2026.
 >
-> **已完成：** 代码已具备 Android 本地直连、BLE 附近发现、按需建立 Wi-Fi 链路、文字/媒体传输、V4 协议骨架，以及可选且需明确同意的 AI Profile Studio MVP。
+> **Implemented:** offline-first nearby discovery over BLE, on-demand Wi-Fi Direct/LAN transport, text and media chat, the V4 protocol foundation, and an optional consent-gated AI Profile Studio MVP.
 >
-> **未完成：** 双机完整回归、用户可验证配对、完整认证与加密、设计稿全部对齐、AI 中英文双机验收与生产 gateway。
->
-> **已舍弃或暂停：** V3 手动 Host/Client 主流程、固定凭据、姓名作为设备身份、BLE 承载大文件、单人卡片式发现页；iOS/HarmonyOS/额外设备适配因当前硬件范围暂停。
-> 当前结论与优先级以 [项目现状与综合审计](doc/CURRENT_STATE_AND_AUDIT.md) 为准；旧计划集中在 [doc/old](doc/old/README.md)。
+> **Still open:** the full two-device release matrix, user-verifiable pairing, complete authenticated encryption, final design parity, bilingual AI testing on both phones, production gateway deployment, and release signing.
 
-Local Connect 是一个 Android 端离线优先的近场通信原型。核心连接不依赖云端账号或业务服务器：通过 BLE 发现附近设备，再按需建立 Wi-Fi Direct/局域网链路传输资料、消息和媒体。可选 AI Profile Studio 只有在用户主动点击并同意后，才把当次输入的 notes 经自有网关发送到云端；它不是 P2P 主链路的依赖。
+Local Connect is an offline-first Android proximity communication prototype. Nearby devices discover each other through BLE, then establish Wi-Fi Direct or a local-network TCP path only when they need to exchange profiles, messages, or media. The core P2P experience does not require a cloud account or Local Connect server.
 
-## 当前硬件范围
+AI Profile Studio is optional and separate from the P2P path. It sends only the notes entered for that request, the selected tone, the active app language, and a rotating rate-limit identifier to an app-owned gateway after explicit consent. Provider credentials never belong in the APK.
 
-当前可用于开发和验收的设备只有：
+## Current hardware scope
 
-- Redmi K70 Ultra（ADB 型号 `2407FRK8EC` / `rothko`）
+- Redmi K70 Ultra (`2407FRK8EC` / `rothko`)
 - Xiaomi Mi 10
-- 一台 Mac（构建、ADB、日志采集）
+- One Mac for builds, ADB, logs, and the development AI gateway
 
-因此核心 P2P 完成标准是“两台 Android 手机在交换主客角色后都能通过”；iPhone、HarmonyOS、平板、多节点实验室和专用路由器不作为当前阻塞项。AI MVP 只额外使用同一台 Mac 运行 loopback gateway，不要求新增硬件。完整步骤见 [双安卓 + Mac 测试矩阵](doc/HARDWARE_TEST_MATRIX.md)。
+The current acceptance target is a two-phone Android run with the roles swapped. iOS, HarmonyOS, tablets, extra devices, and dedicated network hardware are future work, not current release blockers. See the [hardware test matrix](doc/HARDWARE_TEST_MATRIX.md).
 
-## 当前架构
+## Architecture
 
 ```text
-Android A                          Android B
-   │                                  │
-   ├──── BLE 广播 + 扫描（附近发现） ────┤
-   │                                  │
-   ├──── 用户发起连接 / 接受连接 ────────┤
-   │                                  │
-   └──── Wi-Fi Direct / LAN + TCP ─────┘
-              资料、消息、媒体
+Android A                         Android B
+   │                                 │
+   ├──── BLE advertising + scan ─────┤  nearby presence
+   │                                 │
+   ├──── request / explicit accept ──┤
+   │                                 │
+   └──── Wi-Fi Direct/LAN + TCP ─────┘  profiles, chat, media
+
+Android ── explicit AI request ── app-owned gateway ── OpenAI API
 ```
 
-- BLE 是当前附近发现与雷达页的数据来源；目标是每台手机同时可被发现并发现对方。
-- Wi-Fi 链路只在需要资料或聊天传输时建立，避免“启动时两端同时抢建组”的竞态。
-- TCP 承载 V4 帧、Profile、消息和文件分块；协议说明见 [V4 协议](doc/LOCAL_CONNECT_PROTOCOL_V4.md)。
-- UDP 发现仍保留在诊断/兼容路径中，不是当前产品发现页的主架构。
+- BLE powers nearby discovery and bounded profile previews.
+- Wi-Fi is established on demand instead of having both phones race to create a group at startup.
+- TCP carries V4 frames, profiles, messages, and chunked files.
+- Large photos and videos do not travel over BLE. BLE carries bounded text, an avatar, and at most one small preview; full media streams after the Wi-Fi chat path connects.
+- UDP discovery remains a diagnostic/compatibility path, not the primary product flow.
 
-### 隐私与安全边界
+## Security boundary
 
-连接、Profile 同步、聊天和媒体以本地设备直连为目标，不经过 Local Connect 云端服务器。但“本地直连”不等于已经完成安全通信：现有 pairing code、nonce gate 和协议校验仍属于原型能力，尚未形成双方用户可验证的配对、完整对端认证或经过审计的端到端加密。可选 AI 是独立的云端边界，只发送用户当次主动输入的 notes、tone、当前 App 语言和每日轮换的随机限流 ID；密钥只在 Mac/服务端 gateway，详见 [AI 网关手册](doc/AI_GATEWAY_SETUP.md)。
+“Local connection” does not yet mean production-secure communication. The current pairing code, nonce gate, and schema checks are prototype defenses; user-verifiable peer authentication, complete key lifecycle management, replay protection, and audited end-to-end encryption remain open work.
 
-## 在当前 Mac 上构建
+The AI gateway is a separate cloud boundary. Release builds accept HTTPS endpoints only. Debug HTTP is restricted to loopback for `adb reverse`. See the [AI gateway guide](doc/AI_GATEWAY_SETUP.md).
+
+## Build
 
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
@@ -51,52 +54,47 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 ./gradlew assembleDebug lintDebug testDebugUnitTest --continue
 ```
 
-APK 输出：
+The debug APK is generated at:
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-安装到指定手机：
+Install it on a selected device:
 
 ```bash
 adb devices -l
 adb -s <device_serial> install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-如果在 Windows PowerShell 中打开的是另一个工作副本，命令中的 APK 相对路径不变；关键是先让 VS Code/终端的根目录指向该副本。当前审计只以本目录 `Local Connect` 为准，不再同时编辑 `Local Connect back`。
+For a clean-machine walkthrough, use [Start from scratch](doc/START_FROM_SCRATCH.md).
 
-## 两机验收顺序
+## Five-minute two-phone check
 
-1. 两台手机都安装同一 APK，授予蓝牙、附近设备、位置/通知等系统实际要求的权限。
-2. 两台手机同时停留在 Nearby，确认 A 能看到 B 且 B 能看到 A。
-3. A 发起连接，B 接受；验证双方资料、文字、图片、视频和语音消息。
-4. 断开并交换角色，由 B 发起连接，重复主流程。
-5. 在拒绝权限、关闭蓝牙、锁屏/回前台、进程重启和文件传输中断后重测。
-6. 每项结果和日志按 [硬件测试矩阵](doc/HARDWARE_TEST_MATRIX.md) 记录，不用肉眼印象代替证据。
+1. Install the same APK on both phones and grant the requested nearby/Bluetooth permissions.
+2. Leave both phones on Nearby; each phone should show the other once.
+3. Phone A sends a request, phone B accepts, and both enter the same chat.
+4. Exchange text plus one media item, disconnect, and repeat with the roles reversed.
+5. Record results against the numbered [hardware matrix](doc/HARDWARE_TEST_MATRIX.md); a successful build is not a substitute for device evidence.
 
-## 诊断与距离提示
+## Documentation
 
-RSSI 只能用于“更近/更远”的粗粒度提示。室内墙体、人体遮挡、手机天线与发射功率都会造成明显波动；不要把它展示为精确米数。诊断页可保留原始 RSSI、连接状态、吞吐、RTT 与导出记录，用户界面则应使用模糊距离等级。
+Every current document has an English default page and a Simplified Chinese companion.
 
-## 文档入口
+| Document | Purpose |
+| --- | --- |
+| [Start from scratch](doc/START_FROM_SCRATCH.md) | Clean-machine build, run, and acceptance walkthrough |
+| [Current state and audit](doc/CURRENT_STATE_AND_AUDIT.md) | Primary source of truth for completion, risks, and roadmap |
+| [Hardware test matrix](doc/HARDWARE_TEST_MATRIX.md) | K70 + Mi 10 + Mac acceptance cases |
+| [Protocol V4](doc/LOCAL_CONNECT_PROTOCOL_V4.md) | Implemented wire format, limits, and security gaps |
+| [AI gateway setup](doc/AI_GATEWAY_SETUP.md) | Consent boundary, loopback gateway, `adb reverse`, and AI tests |
+| [ADB device workflow](doc/ADB_DEVICE_WORKFLOW.md) | Build, install, copy, and log commands |
+| [Connection latency diagnosis](doc/CONNECT_LATENCY_DIAGNOSIS.md) | Why connection setup is slow and what changed |
+| [Appendix](doc/APPENDIX_INDEX.md) | Code entry points, contracts, commands, and artifacts |
+| [Documentation index](doc/README.md) | All current engineering, planning, and phase documents |
+| [Historical archive](doc/old/README.md) | Superseded plans retained only for traceability |
 
-- [从零开始](doc/START_FROM_SCRATCH.md)：新机器、新终端、新 AI session 的完整构建、运行与验收入口。
-- [附录索引](doc/APPENDIX_INDEX.md)：当前代码入口、AI contract、命令、产物与历史文档速查。
-- [独立项目展示页](local-connect-showcase.html)：单文件展示页，可离线直接打开，支持自适应主题、移动端阅读和打印导出 PDF；另有深/浅两张长图 PNG（`local-connect-showcase-dark/light.png`）用于聊天工具直接发送。
-- [项目现状与综合审计](doc/CURRENT_STATE_AND_AUDIT.md)：合并 11:52 初审与完整 session/code 审计后的当前结论；2026-07-16 已回写复审修正项。
-- [双安卓 + Mac 测试矩阵](doc/HARDWARE_TEST_MATRIX.md)：唯一现实硬件下的验收步骤。
-- [V4 协议](doc/LOCAL_CONNECT_PROTOCOL_V4.md)：当前协议格式、已有能力与安全缺口。
-- [安全 AI 网关与 Profile Studio](doc/AI_GATEWAY_SETUP.md)：Mac gateway、ADB reverse、数据边界和验收步骤。
-- [文档索引](doc/README.md)：当前文档和维护规则。
-- [历史归档](doc/old/README.md)：过时、被替代或暂停的计划及原因。
-
-## 历史演进
-
-- V3：手动 Host/Client、固定凭据与早期 TCP/UDP 实验，已归档为 [VERSION_3_PLAN](doc/old/VERSION_3_PLAN.md)。
-- V4：转向结构化帧、BLE 发现、按需 Wi-Fi 链路、Profile/文件分块和新 UI；当前状态以综合审计和 V4 协议为准。
-
-参考阅读（非当前实现承诺）：
+## Reference material
 
 - [Android Wi-Fi Direct](https://developer.android.com/develop/connectivity/wifi/wifip2p)
 - [Bluetooth Low Energy overview](https://developer.android.com/develop/connectivity/bluetooth/ble/ble-overview)

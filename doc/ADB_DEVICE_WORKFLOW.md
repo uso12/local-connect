@@ -1,3 +1,5 @@
+**English** | [简体中文](ADB_DEVICE_WORKFLOW.zh-CN.md)
+
 # ADB Device Workflow (macOS)
 
 Quick reference for building, installing, and copying the APK to test phones from the Mac.

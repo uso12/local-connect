@@ -1,3 +1,5 @@
+**English** | [简体中文](PHASE1_BLE_PROFILE_PROGRESSIVE.zh-CN.md)
+
 # Phase 1 BLE Profile Progressive Loading
 
 Implemented on `fix/progressive-ble-profile` on 2026-07-16 (America/Chicago), based on

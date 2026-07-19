@@ -1,3 +1,5 @@
+**English** | [简体中文](PHASE1_BLE_LIFECYCLE_LINT.zh-CN.md)
+
 # Phase 1 BLE Lifecycle and Lint Slice
 
 Implemented on `phase1/ble-lifecycle-lint` at code commit `e571d18` on 2026-07-16
